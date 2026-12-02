@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   xctest:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -21,13 +21,24 @@ jobs:
           set -euo pipefail
           xcodebuild -version
           project=(-project SolTempo.xcodeproj -scheme SolTempo)
-          destinations="$(xcodebuild "${project[@]}" -showdestinations)"
-          echo "$destinations"
-          device_id="$(awk '/Ineligible destinations/ {exit} /platform:iOS Simulator,/ && /name:iPhone/ {print; exit}' <<< "$destinations" | sed -E 's/.*id:([[:xdigit:]-]+),.*/\1/' | tr -d '[:space:]')"
-          if [[ ! "$device_id" =~ ^[[:xdigit:]-]{36}$ ]]; then
-            echo "::error::Xcode listed no compatible iPhone simulator."
-            exit 1
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          runtime_for_sdk() {
+            xcrun simctl list runtimes --json | jq -r --arg sdk "$sdk" '
+              first(.runtimes[] | select(.isAvailable and (.identifier | contains(".iOS-"))
+                and (.version == $sdk or (.version | startswith($sdk + ".")))) | .identifier) // empty'
+          }
+          runtime="$(runtime_for_sdk)"
+          if [[ -z "$runtime" ]]; then
+            xcodebuild -downloadPlatform iOS
+            runtime="$(runtime_for_sdk)"
           fi
+          test -n "$runtime" || { xcrun simctl list runtimes; exit 1; }
+          device_id="$(xcrun simctl list devices available --json | jq -r --arg runtime "$runtime" '
+            first(.devices[$runtime][]? | select(.name | startswith("iPhone")) | .udid) // empty')"
+          if [[ -z "$device_id" ]]; then
+            device_id="$(xcrun simctl create SolTempo-iPhone com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$runtime")"
+          fi
+          echo "Running XCTest on $runtime ($device_id)"
           xcodebuild test "${project[@]}" -destination "id=$device_id" \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/SolTempo.xcresult"
           xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/SolTempo.xcresult" |
