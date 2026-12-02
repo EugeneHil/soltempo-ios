@@ -311,7 +311,7 @@ struct WalletTests {
         let key = try RecoveryDerivation.derive(words: vector.words)
         try store.add(key)
 
-        let attributes = try #require(store.storedItemAttributes)
+        let attributes = try #require(try store.storedItemAttributes)
         #expect(attributes.accessibility == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
         #expect(attributes.synchronizable == false)
         #expect(try store.holdsSynchronizableItem == false)
