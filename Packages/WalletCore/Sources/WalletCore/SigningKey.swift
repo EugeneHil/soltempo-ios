@@ -27,9 +27,10 @@ public struct SigningKey: @unchecked Sendable {
 
     /// Produces a detached Ed25519 signature over the message bytes.
     public func signature(for data: Data) throws -> Signature {
-        guard let bytes = try privateKey.signature(for: data) else {
-            throw WalletError.signingFailed("Ed25519 signing produced no signature")
+        do {
+            return Signature(bytes: try privateKey.signature(for: data))
+        } catch {
+            throw WalletError.signingFailed("\(error)")
         }
-        return Signature(bytes: bytes)
     }
 }
