@@ -1,0 +1,32 @@
+name: iOS Simulator
+
+on:
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  xctest:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Run XCTest on an available iPhone
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          project=(-project SolTempo.xcodeproj -scheme SolTempo)
+          destinations="$(xcodebuild "${project[@]}" -showdestinations)"
+          echo "$destinations"
+          device_id="$(awk '/Ineligible destinations/ {exit} /platform:iOS Simulator,/ && /name:iPhone/ {print; exit}' <<< "$destinations" | sed -E 's/.*id:([[:xdigit:]-]+),.*/\1/' | tr -d '[:space:]')"
+          if [[ ! "$device_id" =~ ^[[:xdigit:]-]{36}$ ]]; then
+            echo "::error::Xcode listed no compatible iPhone simulator."
+            exit 1
+          fi
+          xcodebuild test "${project[@]}" -destination "id=$device_id" \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/SolTempo.xcresult"

@@ -19,3 +19,5 @@ node scripts/verify-recovery-vector.mjs
 ```
 
 The public fixture is for compatibility testing. Use a freshly generated devnet-only wallet for the live demo.
+
+Pull requests to `develop` and `main` run the offline verifier on Linux and XCTest on a standard GitHub-hosted macOS runner. The iPhone simulator test loads the public fixture from the XCTest bundle and checks that the app's own resource bundle excludes it. Wallet recovery and signing are tracked separately in the implementation plan.
