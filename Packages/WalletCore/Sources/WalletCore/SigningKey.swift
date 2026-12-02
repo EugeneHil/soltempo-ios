@@ -20,9 +20,9 @@ public struct SigningKey: @unchecked Sendable {
         privateKey.publicKey.rawRepresentation
     }
 
-    /// The Solana address of this key: base58 of the SHA-256 digest of the public key.
+    /// The Solana address of this key: base58 of the raw 32-byte Ed25519 public key.
     public var address: WalletAddress {
-        WalletAddress(Base58.encode(Data(SHA256.hash(data: publicKey))))
+        WalletAddress(Base58.encode(publicKey))
     }
 
     /// Produces a detached Ed25519 signature over the message bytes.
