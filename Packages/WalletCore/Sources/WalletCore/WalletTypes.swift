@@ -100,6 +100,4 @@ public enum WalletError: Error, Equatable {
     case derivationFailed(String)
     /// Signing failed after a key was loaded.
     case signingFailed(String)
-    /// The behavior is defined by tests but not implemented yet.
-    case notImplemented(String)
 }
