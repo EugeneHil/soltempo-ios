@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Security
 import Testing
@@ -20,20 +21,16 @@ private let checksumCorruptedWords = [
     "abandon", "abandon", "abandon", "abandon", "abandon", "abandon",
     "abandon", "abandon", "abandon", "abandon", "abandon", "zoo",
 ]
-/// Deterministic Ed25519 signature over the custody-check message ("soltempo")
-/// with the canonical vector's key, produced by the offline Node oracle that
-/// mirrors scripts/verify-recovery-vector.mjs. Ed25519 signatures are
-/// deterministic, so the device must reproduce these exact bytes.
-private let canonicalOracleSignature = Data([
-    0x98, 0xdd, 0x98, 0x3c, 0x38, 0x18, 0x7c, 0xad,
-    0xf4, 0xc0, 0xb0, 0xfe, 0xd0, 0x39, 0xca, 0x2d,
-    0x1e, 0xb0, 0x5e, 0xad, 0xb7, 0x0d, 0xbf, 0xd7,
-    0x3c, 0xf3, 0xb6, 0x21, 0xbc, 0xcd, 0xd4, 0x2c,
-    0x36, 0xc3, 0x00, 0x5b, 0xe2, 0x5d, 0xd7, 0x70,
-    0xda, 0xc3, 0x60, 0x56, 0x2a, 0x9a, 0x72, 0x3e,
-    0x17, 0xb3, 0x2f, 0x9d, 0xb1, 0xbd, 0xa4, 0xac,
-    0x88, 0x8e, 0x7f, 0x89, 0xaa, 0x97, 0x63, 0x05,
-])
+/// Deterministic reference values produced by the offline Node oracle that
+/// mirrors scripts/verify-recovery-vector.mjs: the canonical vector's Ed25519
+/// private seed and its signature over the custody-check message ("soltempo").
+private let canonicalOracleSeedHex = "37df573b3ac4ad5b522e064e25b63ea16bcbe79d449e81a0268d1047948bb445"
+private let canonicalOracleSignatureHex = "98dd983c38187cadf4c0b0fed039ca2d1eb05eadb70dbfd73cf3b621bccdd42c36c3005be25dd770dac360562a9a723e17b32f9db1bda4ac888e7f89aa976305"
+
+/// Hex-encodes data so failed comparisons show full byte values.
+private func hex(_ data: Data) -> String {
+    data.map { String(format: "%02x", $0) }.joined()
+}
 
 final class FixtureBundleMarker {}
 
@@ -202,7 +199,14 @@ struct WalletTests {
         let store = InMemorySigningKeyStore()
         let wallet = WalletActor(store: store)
         let installed = try await wallet.recover(words: vector.words)
+        let stored = try #require(try store.load())
+        #expect(stored.address == installed)
+        #expect(hex(stored.rawRepresentation) == canonicalOracleSeedHex)
+
+        let publicKey = try Curve25519.Signing.PublicKey(rawRepresentation: stored.publicKey)
         let original = try await wallet.sign(message)
+        #expect(publicKey.isValidSignature(original.bytes, for: message.data))
+        #expect(hex(original.bytes) == canonicalOracleSignatureHex)
 
         await #expect(throws: WalletError.slotOccupied) {
             try await wallet.create()
@@ -216,8 +220,9 @@ struct WalletTests {
         #expect(try await wallet.activeAddress() == installed)
 
         let repeated = try await wallet.sign(message)
-        #expect(repeated == original)
-        #expect(repeated.bytes == canonicalOracleSignature)
+        #expect(publicKey.isValidSignature(repeated.bytes, for: message.data))
+        #expect(hex(repeated.bytes) == hex(original.bytes))
+        #expect(hex(repeated.bytes) == canonicalOracleSignatureHex)
     }
 
     @Test("A simulated storage failure preserves the active key")
@@ -226,7 +231,13 @@ struct WalletTests {
         let store = FlakyStore()
         let wallet = WalletActor(store: store)
         let installed = try await wallet.recover(words: vector.words)
+        let stored = try #require(try store.load())
+        #expect(stored.address == installed)
+        #expect(hex(stored.rawRepresentation) == canonicalOracleSeedHex)
+
+        let publicKey = try Curve25519.Signing.PublicKey(rawRepresentation: stored.publicKey)
         let original = try await wallet.sign(message)
+        #expect(publicKey.isValidSignature(original.bytes, for: message.data))
 
         store.armFailures()
         await #expect(throws: WalletError.storageFailed("simulated storage failure")) {
@@ -235,8 +246,9 @@ struct WalletTests {
         #expect(try await wallet.activeAddress() == installed)
 
         let repeated = try await wallet.sign(message)
-        #expect(repeated == original)
-        #expect(repeated.bytes == canonicalOracleSignature)
+        #expect(publicKey.isValidSignature(repeated.bytes, for: message.data))
+        #expect(hex(repeated.bytes) == hex(original.bytes))
+        #expect(hex(repeated.bytes) == canonicalOracleSignatureHex)
     }
 
     @Test("Concurrent onboarding installs exactly one key")
