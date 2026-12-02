@@ -1,0 +1,13 @@
+{
+  "note": "Public BIP-39 test vector for offline recovery checks only. Anyone can derive its signing key. Never fund this address.",
+  "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+  "passphrase": "",
+  "derivationPath": "m/44'/501'/0'/0'",
+  "expectedAddress": "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk",
+  "sources": {
+    "mnemonic": "https://github.com/trezor/python-mnemonic/blob/master/vectors.json",
+    "seedDerivation": "https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki",
+    "keyDerivation": "https://github.com/satoshilabs/slips/blob/master/slip-0010.md",
+    "expectedAddress": "https://github.com/staccDOTsol/ouija-solana-tor-identity-collapse#verification-vector"
+  }
+}

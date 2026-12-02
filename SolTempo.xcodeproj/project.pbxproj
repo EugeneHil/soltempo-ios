@@ -1,0 +1,270 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		010000000000000000000001 /* SolTempoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000001 /* SolTempoApp.swift */; };
+		010000000000000000000002 /* RecoveryFixtureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000002 /* RecoveryFixtureTests.swift */; };
+		010000000000000000000003 /* recovery-v1.json in Resources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000003 /* recovery-v1.json */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		030000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 090000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 050000000000000000000001;
+			remoteInfo = SolTempo;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		020000000000000000000001 /* SolTempoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolTempoApp.swift; sourceTree = "<group>"; };
+		020000000000000000000002 /* RecoveryFixtureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoveryFixtureTests.swift; sourceTree = "<group>"; };
+		020000000000000000000003 /* recovery-v1.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "recovery-v1.json"; sourceTree = "<group>"; };
+		020000000000000000000004 /* SolTempo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SolTempo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		020000000000000000000005 /* SolTempoTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SolTempoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		060000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		060000000000000000000002 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		040000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				040000000000000000000002 /* SolTempo */,
+				040000000000000000000003 /* Tests */,
+				040000000000000000000005 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		040000000000000000000002 /* SolTempo */ = {
+			isa = PBXGroup;
+			children = (020000000000000000000001 /* SolTempoApp.swift */,);
+			path = SolTempo;
+			sourceTree = "<group>";
+		};
+		040000000000000000000003 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				020000000000000000000002 /* RecoveryFixtureTests.swift */,
+				040000000000000000000004 /* Fixtures */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		040000000000000000000004 /* Fixtures */ = {
+			isa = PBXGroup;
+			children = (020000000000000000000003 /* recovery-v1.json */,);
+			path = Fixtures;
+			sourceTree = "<group>";
+		};
+		040000000000000000000005 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				020000000000000000000004 /* SolTempo.app */,
+				020000000000000000000005 /* SolTempoTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		050000000000000000000001 /* SolTempo */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0C0000000000000000000002 /* Build configuration list for PBXNativeTarget "SolTempo" */;
+			buildPhases = (
+				080000000000000000000001 /* Sources */,
+				060000000000000000000001 /* Frameworks */,
+				070000000000000000000001 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = SolTempo;
+			productName = SolTempo;
+			productReference = 020000000000000000000004 /* SolTempo.app */;
+			productType = "com.apple.product-type.application";
+		};
+		050000000000000000000002 /* SolTempoTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0C0000000000000000000003 /* Build configuration list for PBXNativeTarget "SolTempoTests" */;
+			buildPhases = (
+				080000000000000000000002 /* Sources */,
+				060000000000000000000002 /* Frameworks */,
+				070000000000000000000002 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = (0A0000000000000000000001 /* PBXTargetDependency */,);
+			name = SolTempoTests;
+			productName = SolTempoTests;
+			productReference = 020000000000000000000005 /* SolTempoTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		090000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				TargetAttributes = {
+					050000000000000000000002 = { TestTargetID = 050000000000000000000001; };
+				};
+			};
+			buildConfigurationList = 0C0000000000000000000001 /* Build configuration list for PBXProject "SolTempo" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base,);
+			mainGroup = 040000000000000000000001;
+			productRefGroup = 040000000000000000000005 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				050000000000000000000001 /* SolTempo */,
+				050000000000000000000002 /* SolTempoTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		070000000000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		070000000000000000000002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (010000000000000000000003 /* recovery-v1.json in Resources */,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		080000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (010000000000000000000001 /* SolTempoApp.swift in Sources */,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		080000000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (010000000000000000000002 /* RecoveryFixtureTests.swift in Sources */,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		0A0000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 050000000000000000000001 /* SolTempo */;
+			targetProxy = 030000000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0B0000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ENABLE_TESTABILITY = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		0B0000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		0B0000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.soltempo.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		0B0000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.soltempo.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		0B0000000000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.soltempo.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SolTempo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SolTempo";
+			};
+			name = Debug;
+		};
+		0B0000000000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.soltempo.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SolTempo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SolTempo";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0C0000000000000000000001 /* Build configuration list for PBXProject "SolTempo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (0B0000000000000000000001 /* Debug */, 0B0000000000000000000002 /* Release */,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0C0000000000000000000002 /* Build configuration list for PBXNativeTarget "SolTempo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (0B0000000000000000000003 /* Debug */, 0B0000000000000000000004 /* Release */,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0C0000000000000000000003 /* Build configuration list for PBXNativeTarget "SolTempoTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (0B0000000000000000000005 /* Debug */, 0B0000000000000000000006 /* Release */,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 090000000000000000000001 /* Project object */;
+}

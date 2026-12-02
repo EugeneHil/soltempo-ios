@@ -1,0 +1,33 @@
+# macOS
+.DS_Store
+
+# Xcode and Swift build artifacts
+.build/
+.swiftpm/xcode/package.xcworkspace/xcuserdata/
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcresult/
+*.xcarchive/
+*.ipa
+*.dSYM/
+*.dSYM.zip
+
+# Local configuration and signing material
+.env
+.env.*
+!.env.example
+*.local.xcconfig
+config.local.json
+*.pem
+*.key
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+
+# Local wallet material
+id.json
+*.keypair.json
+*.mnemonic
