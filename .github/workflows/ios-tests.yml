@@ -9,7 +9,9 @@ permissions:
 
 jobs:
   xctest:
-    runs-on: macos-26
+    # macos-26 arm64 runners are saturated; macos-15 provides Xcode 16 with a
+    # Swift 6 toolchain and downloads the matching iOS simulator runtime on demand.
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

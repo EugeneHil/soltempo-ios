@@ -9,6 +9,9 @@
 		010000000000000000000001 /* SolTempoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000001 /* SolTempoApp.swift */; };
 		010000000000000000000002 /* RecoveryFixtureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000002 /* RecoveryFixtureTests.swift */; };
 		010000000000000000000003 /* recovery-v1.json in Resources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000003 /* recovery-v1.json */; };
+		100000000000000000000001 /* WalletCore in Frameworks */ = {isa = PBXBuildFile; productRef = 130000000000000000000001 /* WalletCore */; };
+		100000000000000000000002 /* WalletCore in Frameworks */ = {isa = PBXBuildFile; productRef = 130000000000000000000001 /* WalletCore */; };
+		100000000000000000000003 /* WalletTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110000000000000000000001 /* WalletTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -27,11 +30,12 @@
 		020000000000000000000003 /* recovery-v1.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "recovery-v1.json"; sourceTree = "<group>"; };
 		020000000000000000000004 /* SolTempo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SolTempo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		020000000000000000000005 /* SolTempoTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SolTempoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		110000000000000000000001 /* WalletTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		060000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-		060000000000000000000002 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		060000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (100000000000000000000001 /* WalletCore in Frameworks */,); runOnlyForDeploymentPostprocessing = 0; };
+		060000000000000000000002 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (100000000000000000000002 /* WalletCore in Frameworks */,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -54,6 +58,7 @@
 			isa = PBXGroup;
 			children = (
 				020000000000000000000002 /* RecoveryFixtureTests.swift */,
+				110000000000000000000001 /* WalletTests.swift */,
 				040000000000000000000004 /* Fixtures */,
 			);
 			path = Tests;
@@ -88,6 +93,7 @@
 			buildRules = ();
 			dependencies = ();
 			name = SolTempo;
+			packageProductDependencies = (130000000000000000000001 /* WalletCore */,);
 			productName = SolTempo;
 			productReference = 020000000000000000000004 /* SolTempo.app */;
 			productType = "com.apple.product-type.application";
@@ -103,6 +109,7 @@
 			buildRules = ();
 			dependencies = (0A0000000000000000000001 /* PBXTargetDependency */,);
 			name = SolTempoTests;
+			packageProductDependencies = (130000000000000000000001 /* WalletCore */,);
 			productName = SolTempoTests;
 			productReference = 020000000000000000000005 /* SolTempoTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -123,6 +130,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (en, Base,);
 			mainGroup = 040000000000000000000001;
+			packageReferences = (120000000000000000000001 /* XCLocalSwiftPackageReference "WalletCore" */,);
 			productRefGroup = 040000000000000000000005 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -153,7 +161,10 @@
 		080000000000000000000002 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (010000000000000000000002 /* RecoveryFixtureTests.swift in Sources */,);
+			files = (
+				010000000000000000000002 /* RecoveryFixtureTests.swift in Sources */,
+				100000000000000000000003 /* WalletTests.swift in Sources */,
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
@@ -172,6 +183,7 @@
 			buildSettings = {
 				ENABLE_TESTABILITY = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
@@ -265,6 +277,21 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		120000000000000000000001 /* XCLocalSwiftPackageReference "WalletCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/WalletCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		130000000000000000000001 /* WalletCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 120000000000000000000001 /* XCLocalSwiftPackageReference "WalletCore" */;
+			productName = WalletCore;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 090000000000000000000001 /* Project object */;
 }
