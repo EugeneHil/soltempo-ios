@@ -44,7 +44,6 @@
 			children = (
 				040000000000000000000002 /* SolTempo */,
 				040000000000000000000003 /* Tests */,
-				120000000000000000000001 /* XCLocalSwiftPackageReference "WalletCore" */,
 				040000000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -131,6 +130,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (en, Base,);
 			mainGroup = 040000000000000000000001;
+			packageReferences = (120000000000000000000001 /* XCLocalSwiftPackageReference "WalletCore" */,);
 			productRefGroup = 040000000000000000000005 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
