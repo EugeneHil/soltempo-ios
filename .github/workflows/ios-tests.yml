@@ -30,3 +30,6 @@ jobs:
           fi
           xcodebuild test "${project[@]}" -destination "id=$device_id" \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/SolTempo.xcresult"
+          xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/SolTempo.xcresult" |
+            jq -e 'any(.. | objects; .nodeType == "Test Case" and .result == "Passed"
+              and .nodeIdentifier == "RecoveryFixtureTests/testRecoveryFixtureIsReadableOnlyFromTestBundle()")'
