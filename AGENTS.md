@@ -13,7 +13,7 @@ SolTempo is an iOS project for Solana devnet. Keep the GitHub repository public 
 - Apply the relevant Superpowers skills. Brainstorm and plan before implementing features, isolate changes in a worktree when needed, follow test-driven development, request review, and verify before reporting completion. Use systematic debugging for failures.
 - Use `gpt-6.2-astra` for brainstorming, planning, review, and other complex tasks, including cryptography. Use `gpt-6.2-sol` for routine implementation and simple tasks.
 - For behavior changes, write a failing test, confirm that it fails for the expected reason, implement the smallest change that passes, and refactor with the tests green. Maintain at least 80% line coverage. Run the available build, lint, test, and coverage checks before opening a PR and record the results.
-- Use Swift Concurrency for asynchronous code, including async/await, actors, and AsyncStream. Adapt callback-based APIs at the boundary. Keep warnings as errors.
+- Use Swift Concurrency exclusively for asynchronous application code, including async/await, actors, and AsyncStream. Adapt callback-based APIs at the boundary. Keep warnings as errors.
 - Add an ADR in `docs/adr/` before introducing a dependency. Consult current documentation with Context7 when the task depends on an external tool or library, using the project's version when known.
 - Use shared design tokens for UI values. Extend the token definitions when a new shared value is needed.
 

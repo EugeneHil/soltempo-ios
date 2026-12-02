@@ -4,7 +4,7 @@ SolTempo is an independent iOS portfolio project for native SOL staking on Solan
 
 ## Interview demo
 
-The planned demo restores a dedicated test wallet on an iPhone, signs a staking transaction on the device, and opens its signature in Solana Explorer. A second stake account prepared in advance lets the presenter demonstrate withdrawal without waiting for an epoch transition. The app will distinguish an estimated time from a withdrawal the network currently permits.
+Restore a disposable wallet, sign deactivation of a prepared Devnet stake account on the device and open the transaction in Explorer. Interrupt the connection after submission, relaunch and reconcile the original signature. Explain why a confirmed deactivation can still leave SOL unavailable for withdrawal.
 
 ## Development
 

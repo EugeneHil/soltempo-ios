@@ -13,4 +13,4 @@ The owner selected public visibility and approved the scope and Guardian-style S
 
 1. Run `git status --short --branch` and inspect [foundation PR #1](https://github.com/EugeneHil/soltempo-ios/pull/1). Both workflows run on PR updates. The iOS job checks the named XCTest result in the xcresult bundle before it can pass.
 2. Run `node scripts/verify-recovery-vector.mjs` from the repository root. Expect `HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk`. Never fund the fixture address.
-3. Continue Task 2 with the canonical-address XCTest on a hosted simulator or local Mac. Observe the failed recovery assertion before implementing derivation. Record the selected library in an ADR before integration. Keep the fixture in the test bundle.
+3. Continue Task 2 with the canonical-address Swift Testing case for the local WalletCore package on a hosted simulator or local Mac. Observe the failed recovery assertion before implementing derivation. Record the selected library in an ADR before integration. Keep the fixture in the test bundle.
