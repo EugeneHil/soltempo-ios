@@ -40,8 +40,40 @@ enum SOLAmountError: Error, Equatable {
 }
 
 /// Parses a decimal SOL amount into integer lamports: at most nine fractional
-/// digits, no sign, no exponent, and a UInt64 lamport bound. Red skeleton: the
-/// exact parse lands with the green commit.
+/// digits, ASCII digits only, no sign, no exponent, and a UInt64 lamport bound.
 func lamports(fromSOL value: String) throws -> UInt64 {
-    throw SOLAmountError.malformed(value)
+    let trimmed = value.trimmingCharacters(in: .whitespaces)
+    let parts = trimmed.split(separator: ".", omittingEmptySubsequences: false)
+    guard trimmed.isEmpty == false, parts.count <= 2 else {
+        throw SOLAmountError.malformed(value)
+    }
+    let integerPart = parts[0]
+    let fractionPart = parts.count == 2 ? parts[1] : Substring()
+    func asciiDigits(_ text: Substring) -> Bool {
+        text.allSatisfy { $0 >= "0" && $0 <= "9" }
+    }
+    guard asciiDigits(integerPart) || (integerPart.isEmpty && !fractionPart.isEmpty) else {
+        throw SOLAmountError.malformed(value)
+    }
+    guard asciiDigits(fractionPart) || (fractionPart.isEmpty && !integerPart.isEmpty) else {
+        throw SOLAmountError.malformed(value)
+    }
+    guard fractionPart.count <= 9 else {
+        throw SOLAmountError.tooManyDecimals(value)
+    }
+    guard let whole = UInt64(integerPart) else {
+        throw SOLAmountError.overflow(value)
+    }
+    let scaled = whole.multipliedReportingOverflow(by: 1_000_000_000)
+    guard scaled.overflow == false else {
+        throw SOLAmountError.overflow(value)
+    }
+    let fractionDigits = Array(fractionPart)
+    let trailingZeros = String(repeating: "0", count: 9 - fractionDigits.count)
+    let fraction = UInt64(fractionDigits.isEmpty ? "0" : String(fractionDigits) + trailingZeros) ?? 0
+    let total = scaled.partialValue.addingReportingOverflow(fraction)
+    guard total.overflow == false else {
+        throw SOLAmountError.overflow(value)
+    }
+    return total.partialValue
 }

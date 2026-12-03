@@ -40,8 +40,8 @@ enum DevnetRPCError: Error, Equatable {
     case clusterMismatch(observed: String)
 }
 
-/// The fixed Devnet JSON-RPC client. Red skeleton: the transport lands with the
-/// green commit; the pinned identity constants are real.
+/// The fixed Devnet JSON-RPC client. All reads use the confirmed commitment;
+/// the endpoint is pinned and every live session starts with the genesis check.
 struct DevnetRPC: DevnetRPCSending {
     /// The fixed HTTPS Devnet endpoint.
     static let endpoint = URL(string: "https://api.devnet.solana.com")!
@@ -57,26 +57,118 @@ struct DevnetRPC: DevnetRPCSending {
     }
 
     func genesisHash() async throws -> String {
-        throw DevnetRPCError.rpcFailed("red skeleton")
+        let result = try await callRPC(method: "getGenesisHash", params: [])
+        guard let hash = result as? String else {
+            throw DevnetRPCError.malformedResponse("getGenesisHash result is not a string")
+        }
+        return hash
     }
 
     func balance(of address: WalletAddress) async throws -> UInt64 {
-        throw DevnetRPCError.rpcFailed("red skeleton")
+        let result = try await callRPC(method: "getBalance", params: [address.value, ["commitment": "confirmed"]])
+        return try scalarValue(from: result, field: "value", method: "getBalance")
     }
 
     func latestBlockhash() async throws -> (blockhash: String, lastValidBlockHeight: UInt64) {
-        throw DevnetRPCError.rpcFailed("red skeleton")
+        let result = try await callRPC(method: "getLatestBlockhash", params: [["commitment": "confirmed"]])
+        guard let dict = result as? [String: Any], let value = dict["value"] as? [String: Any] else {
+            throw DevnetRPCError.malformedResponse("getLatestBlockhash result has no value object")
+        }
+        guard let blockhash = value["blockhash"] as? String else {
+            throw DevnetRPCError.malformedResponse("getLatestBlockhash value has no blockhash")
+        }
+        guard let height = (value["lastValidBlockHeight"] as? NSNumber)?.uint64Value else {
+            throw DevnetRPCError.malformedResponse("getLatestBlockhash value has no lastValidBlockHeight")
+        }
+        return (blockhash, height)
     }
 
     func feeForMessage(_ message: Data) async throws -> UInt64? {
-        throw DevnetRPCError.rpcFailed("red skeleton")
+        let result = try await callRPC(
+            method: "getFeeForMessage",
+            params: [message.base64EncodedString(), ["commitment": "confirmed"]]
+        )
+        guard let dict = result as? [String: Any] else {
+            throw DevnetRPCError.malformedResponse("getFeeForMessage result is not an object")
+        }
+        let value = dict["value"]
+        if value == nil || value is NSNull {
+            return nil
+        }
+        return (value as? NSNumber)?.uint64Value
     }
 
     func simulate(_ message: Data) async throws -> SimulatedTransaction {
-        throw DevnetRPCError.rpcFailed("red skeleton")
+        let result = try await callRPC(
+            method: "simulateTransaction",
+            params: [message.base64EncodedString(), ["sigVerify": false, "commitment": "confirmed"]]
+        )
+        guard let dict = result as? [String: Any], let value = dict["value"] as? [String: Any] else {
+            throw DevnetRPCError.malformedResponse("simulateTransaction result has no value object")
+        }
+        let err = value["err"]
+        if err == nil || err is NSNull {
+            return SimulatedTransaction(failed: false, errorMessage: nil)
+        }
+        return SimulatedTransaction(failed: true, errorMessage: "\(err.map(String.init(describing:)) ?? "failed")")
     }
 
     func currentBlockHeight() async throws -> UInt64 {
-        throw DevnetRPCError.rpcFailed("red skeleton")
+        let result = try await callRPC(method: "getBlockHeight", params: [])
+        return try scalarValue(from: result, field: nil, method: "getBlockHeight")
+    }
+
+    // MARK: JSON-RPC plumbing
+
+    /// Sends one JSON-RPC call to the pinned endpoint and unwraps `result`.
+    private func callRPC(method: String, params: [Any]) async throws -> Any {
+        var request = URLRequest(url: Self.endpoint)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let payload: [String: Any] = ["jsonrpc": "2.0", "id": 1, "method": method, "params": params]
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw DevnetRPCError.transportFailed("\(error)")
+        }
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+            throw DevnetRPCError.transportFailed("unexpected HTTP status \(status)")
+        }
+        let object: Any
+        do {
+            object = try JSONSerialization.jsonObject(with: data)
+        } catch {
+            throw DevnetRPCError.malformedResponse("response body is not JSON")
+        }
+        guard let dict = object as? [String: Any] else {
+            throw DevnetRPCError.malformedResponse("response body is not an object")
+        }
+        if let error = dict["error"] {
+            throw DevnetRPCError.rpcFailed("\(error)")
+        }
+        guard let result = dict["result"] else {
+            throw DevnetRPCError.malformedResponse("response has no result")
+        }
+        return result
+    }
+
+    /// Extracts an unsigned-integer field from a JSON-RPC result object, or the
+    /// result itself when `field` is nil.
+    private func scalarValue(from result: Any, field: String?, method: String) throws -> UInt64 {
+        var candidate: Any? = result
+        if let field {
+            guard let dict = result as? [String: Any] else {
+                throw DevnetRPCError.malformedResponse("\(method) result is not an object")
+            }
+            candidate = dict[field]
+        }
+        guard let number = candidate as? NSNumber else {
+            throw DevnetRPCError.malformedResponse("\(method) has no numeric \(field ?? "result")")
+        }
+        return number.uint64Value
     }
 }
