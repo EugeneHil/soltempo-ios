@@ -116,7 +116,7 @@ struct TransactionQuoteTests {
     func moreThanNineDecimalsIsRejected() async throws {
         let wallet = CountingWallet()
 
-        await #expect(throws: SOLAmountError.tooManyDecimals("1.1234567891")) {
+        #expect(throws: SOLAmountError.tooManyDecimals("1.1234567891")) {
             try makeIntent(amountSOL: "1.1234567891")
         }
         #expect(wallet.requestCount == 0)
@@ -126,7 +126,7 @@ struct TransactionQuoteTests {
     func lamportOverflowIsRejected() async throws {
         let wallet = CountingWallet()
 
-        await #expect(throws: SOLAmountError.overflow("184467440737.09551616")) {
+        #expect(throws: SOLAmountError.overflow("184467440737.09551616")) {
             try makeIntent(amountSOL: "184467440737.09551616")
         }
         #expect(wallet.requestCount == 0)
