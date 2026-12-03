@@ -171,7 +171,7 @@ struct RecoveryViewModelTests {
         let first = try #require(backupChallenge(of: model.phase))
         #expect(try await wallet.activeAddress() == nil)
 
-        model.cancelBackup()
+        await model.cancelBackup()
         #expect(model.phase == .empty)
         #expect(model.recoveryInput.isEmpty)
         #expect(model.errorMessage == nil)
@@ -199,7 +199,7 @@ struct RecoveryViewModelTests {
         model.beginBackupConfirmation()
         #expect(model.phase == .confirm(challenge))
 
-        model.cancelBackup()
+        await model.cancelBackup()
         #expect(model.phase == .empty)
         #expect(try await wallet.activeAddress() == nil)
 
