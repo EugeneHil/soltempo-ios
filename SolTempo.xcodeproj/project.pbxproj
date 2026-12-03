@@ -12,6 +12,10 @@
 		100000000000000000000001 /* WalletCore in Frameworks */ = {isa = PBXBuildFile; productRef = 130000000000000000000001 /* WalletCore */; };
 		100000000000000000000002 /* WalletCore in Frameworks */ = {isa = PBXBuildFile; productRef = 130000000000000000000001 /* WalletCore */; };
 		100000000000000000000003 /* WalletTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110000000000000000000001 /* WalletTests.swift */; };
+		010000000000000000000004 /* RecoveryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000006 /* RecoveryViewModel.swift */; };
+		010000000000000000000005 /* WalletView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000007 /* WalletView.swift */; };
+		010000000000000000000006 /* RecoveryViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000008 /* RecoveryViewModelTests.swift */; };
+		010000000000000000000007 /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000009 /* DesignTokens.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -31,6 +35,10 @@
 		020000000000000000000004 /* SolTempo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SolTempo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		020000000000000000000005 /* SolTempoTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SolTempoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		110000000000000000000001 /* WalletTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletTests.swift; sourceTree = "<group>"; };
+		020000000000000000000006 /* RecoveryViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoveryViewModel.swift; sourceTree = "<group>"; };
+		020000000000000000000007 /* WalletView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletView.swift; sourceTree = "<group>"; };
+		020000000000000000000008 /* RecoveryViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoveryViewModelTests.swift; sourceTree = "<group>"; };
+		020000000000000000000009 /* DesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignTokens.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -50,8 +58,27 @@
 		};
 		040000000000000000000002 /* SolTempo */ = {
 			isa = PBXGroup;
-			children = (020000000000000000000001 /* SolTempoApp.swift */,);
+			children = (
+				020000000000000000000001 /* SolTempoApp.swift */,
+				040000000000000000000006 /* Wallet */,
+				040000000000000000000007 /* Design */,
+			);
 			path = SolTempo;
+			sourceTree = "<group>";
+		};
+		040000000000000000000006 /* Wallet */ = {
+			isa = PBXGroup;
+			children = (
+				020000000000000000000006 /* RecoveryViewModel.swift */,
+				020000000000000000000007 /* WalletView.swift */,
+			);
+			path = Wallet;
+			sourceTree = "<group>";
+		};
+		040000000000000000000007 /* Design */ = {
+			isa = PBXGroup;
+			children = (020000000000000000000009 /* DesignTokens.swift */,);
+			path = Design;
 			sourceTree = "<group>";
 		};
 		040000000000000000000003 /* Tests */ = {
@@ -59,6 +86,7 @@
 			children = (
 				020000000000000000000002 /* RecoveryFixtureTests.swift */,
 				110000000000000000000001 /* WalletTests.swift */,
+				020000000000000000000008 /* RecoveryViewModelTests.swift */,
 				040000000000000000000004 /* Fixtures */,
 			);
 			path = Tests;
@@ -155,7 +183,12 @@
 		080000000000000000000001 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (010000000000000000000001 /* SolTempoApp.swift in Sources */,);
+			files = (
+				010000000000000000000001 /* SolTempoApp.swift in Sources */,
+				010000000000000000000004 /* RecoveryViewModel.swift in Sources */,
+				010000000000000000000005 /* WalletView.swift in Sources */,
+				010000000000000000000007 /* DesignTokens.swift in Sources */,
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		080000000000000000000002 /* Sources */ = {
@@ -164,6 +197,7 @@
 			files = (
 				010000000000000000000002 /* RecoveryFixtureTests.swift in Sources */,
 				100000000000000000000003 /* WalletTests.swift in Sources */,
+				010000000000000000000006 /* RecoveryViewModelTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
