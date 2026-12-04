@@ -24,8 +24,7 @@ protocol StakeAccountFetching: Sendable {
     func stakeAccounts(withdraw authority: WalletAddress) async throws -> [RawStakeAccount]
 }
 
-/// Reads stake positions for a wallet. Red skeleton: the read lands with the
-/// green commit and `StakeAccountsTests` observes the expected failures.
+/// Reads stake positions for a wallet.
 struct StakeAccounts {
     private let fetcher: any StakeAccountFetching
 
@@ -35,8 +34,8 @@ struct StakeAccounts {
 
     /// Every stake position the wallet can withdraw, observed at the source's
     /// current epoch. Uninitialized accounts are skipped; malformed data
-    /// throws.
+    /// throws. Red skeleton: the read lands with the green commit.
     func list(for wallet: WalletAddress) async throws -> [StakePosition] {
-        throw StakeDecodeError.toShort(0)
+        throw StakeDecodeError.tooShort(0)
     }
 }

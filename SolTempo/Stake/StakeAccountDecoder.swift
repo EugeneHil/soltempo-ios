@@ -29,6 +29,6 @@ enum StakeAccountDecoder {
         observedEpoch: UInt64,
         observedSlot: UInt64?
     ) throws -> StakePosition? {
-        throw StakeDecodeError.toShort(data.count)
+        throw StakeDecodeError.tooShort(data.count)
     }
 }
