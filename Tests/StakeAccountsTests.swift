@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import WalletCore
+import os
 @testable import SolTempo
 
 private let wallet = WalletAddress("HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk")
