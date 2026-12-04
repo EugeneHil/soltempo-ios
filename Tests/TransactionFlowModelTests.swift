@@ -194,7 +194,7 @@ struct TransactionFlowModelTests {
         await model.reconcile()
 
         #expect(try store.records().isEmpty)
-        let closed = await model.closedReceipts
+        let closed = model.closedReceipts
         #expect(closed == [Receipt(intent: intent, signature: Signature(bytes: Data([0x5A])), state: .confirmed)])
         #expect(wallet.requestCount == 1)
     }
@@ -211,7 +211,7 @@ struct TransactionFlowModelTests {
 
         #expect(try store.records().count == 1)
         await model.reconcile()
-        let closed = await model.closedReceipts
+        let closed = model.closedReceipts
         #expect(closed.isEmpty)
     }
 }
