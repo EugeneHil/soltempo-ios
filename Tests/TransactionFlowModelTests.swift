@@ -67,18 +67,53 @@ private final class FlowFakeSender: TransactionSending, @unchecked Sendable {
     }
 }
 
-/// Minimal RPC double; the flow model never quotes on these paths.
-private struct FlowStubRPC: DevnetRPCSending {
-    func genesisHash() async throws -> String { DevnetRPC.devnetGenesisHash }
-    func balance(of address: WalletAddress) async throws -> UInt64 { defaultBalanceLamports }
+/// Programmable RPC double with a genesis call counter: the withdrawal
+/// destination policy must reject before any network access.
+private final class FlowFakeRPC: DevnetRPCSending, @unchecked Sendable {
+    private struct Slot {
+        var genesis = DevnetRPC.devnetGenesisHash
+        var balance = defaultBalanceLamports
+        var fee: UInt64? = defaultFeeLamports
+        var simulation = SimulatedTransaction(failed: false, errorMessage: nil)
+        var genesisCalls = 0
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: Slot())
+
+    func setFee(_ value: UInt64?) {
+        state.withLock { $0.fee = value }
+    }
+
+    var genesisCallCount: Int {
+        state.withLock { $0.genesisCalls }
+    }
+
+    func genesisHash() async throws -> String {
+        state.withLock { slot in
+            slot.genesisCalls += 1
+            return slot.genesis
+        }
+    }
+
+    func balance(of address: WalletAddress) async throws -> UInt64 {
+        state.withLock { $0.balance }
+    }
+
     func latestBlockhash() async throws -> (blockhash: String, lastValidBlockHeight: UInt64) {
         (defaultBlockhash, defaultLastValidBlockHeight)
     }
-    func feeForMessage(_ message: Data) async throws -> UInt64? { defaultFeeLamports }
-    func simulate(_ message: Data) async throws -> SimulatedTransaction {
-        SimulatedTransaction(failed: false, errorMessage: nil)
+
+    func feeForMessage(_ message: Data) async throws -> UInt64? {
+        state.withLock { $0.fee }
     }
-    func currentBlockHeight() async throws -> UInt64 { defaultLastValidBlockHeight - 500 }
+
+    func simulate(_ message: Data) async throws -> SimulatedTransaction {
+        state.withLock { $0.simulation }
+    }
+
+    func currentBlockHeight() async throws -> UInt64 {
+        defaultLastValidBlockHeight - 500
+    }
 }
 
 enum FlowJournalTestError: Error, Equatable {
@@ -145,20 +180,21 @@ struct TransactionFlowModelTests {
     }
 
     private func makeModel()
-        -> (model: TransactionFlowModel, wallet: FlowCountingWallet, sender: FlowFakeSender, store: InMemoryPendingTransactionStore)
+        -> (model: TransactionFlowModel, wallet: FlowCountingWallet, sender: FlowFakeSender, store: InMemoryPendingTransactionStore, rpc: FlowFakeRPC)
     {
         let wallet = FlowCountingWallet()
         let sender = FlowFakeSender()
         let store = InMemoryPendingTransactionStore()
-        let quoter = TransactionQuoter(rpc: FlowStubRPC(), wallet: wallet)
+        let rpc = FlowFakeRPC()
+        let quoter = TransactionQuoter(rpc: rpc, wallet: wallet)
         let coordinator = TransactionCoordinator(sender: sender, wallet: wallet, store: store)
         let model = TransactionFlowModel(quoter: quoter, coordinator: coordinator)
-        return (model, wallet, sender, store)
+        return (model, wallet, sender, store, rpc)
     }
 
     @Test("Approving a quote surfaces the pending receipt")
     func approvingSurfacesThePendingReceipt() async throws {
-        let (model, wallet, sender, store) = makeModel()
+        let (model, wallet, sender, store, _) = makeModel()
         let intent = try makeIntent()
 
         await model.approve(makeQuote(intent: intent))
@@ -172,7 +208,7 @@ struct TransactionFlowModelTests {
 
     @Test("Approving a blocked intent surfaces an actionable error")
     func approvingABlockedIntentSurfacesAnError() async throws {
-        let (model, wallet, _, store) = makeModel()
+        let (model, wallet, _, store, _) = makeModel()
         let intent = try makeIntent()
         await model.approve(makeQuote(intent: intent))
 
@@ -185,7 +221,7 @@ struct TransactionFlowModelTests {
 
     @Test("Reconciling closes journaled confirmations")
     func reconcilingClosesJournaledConfirmations() async throws {
-        let (model, wallet, sender, store) = makeModel()
+        let (model, wallet, sender, store, _) = makeModel()
         let intent = try makeIntent()
         await model.approve(makeQuote(intent: intent))
         #expect(try store.records().count == 1)
@@ -201,7 +237,7 @@ struct TransactionFlowModelTests {
 
     @Test("Reconciling keeps undecided records journaled and pending")
     func reconcilingKeepsUndecidedRecordsPending() async throws {
-        let (model, _, sender, store) = makeModel()
+        let (model, _, sender, store, _) = makeModel()
         let intent = try makeIntent()
         await model.approve(makeQuote(intent: intent))
 
@@ -213,5 +249,73 @@ struct TransactionFlowModelTests {
         await model.reconcile()
         let closed = model.closedReceipts
         #expect(closed.isEmpty)
+    }
+
+    @Test("Reviewing an intent surfaces the draft quote")
+    func reviewingSurfacesTheDraftQuote() async throws {
+        let (model, _, _, _, _) = makeModel()
+        let intent = try makeIntent()
+
+        await model.review(intent)
+
+        let draft = try #require(model.draftQuote)
+        #expect(draft.intent == intent)
+        #expect(draft.feeLamports == defaultFeeLamports)
+        #expect(draft.recentBlockhash == defaultBlockhash)
+        #expect(draft.messageData == StakeMessageAssembler.assemble(intent: intent, recentBlockhash: defaultBlockhash))
+        #expect(model.errorMessage == nil)
+    }
+
+    @Test("Quote failures surface as review messages without a draft")
+    func quoteFailuresSurfaceAsReviewMessages() async throws {
+        let (model, _, _, _, rpc) = makeModel()
+        rpc.setFee(nil)
+        let intent = try makeIntent()
+
+        await model.review(intent)
+
+        #expect(model.draftQuote == nil)
+        #expect(model.errorMessage != nil)
+    }
+
+    @Test("Withdrawals may only target the owner's wallet and reject before any network access")
+    func withdrawalsTargetOnlyTheOwnerWallet() async throws {
+        let (model, _, _, _, rpc) = makeModel()
+        let foreignIntent = try TransactionIntent(
+            action: .withdrawStake,
+            amountSOL: "2",
+            source: WalletAddress(sourceAddress),
+            destination: WalletAddress(destinationAddress)
+        )
+
+        await model.review(foreignIntent)
+
+        #expect(model.draftQuote == nil)
+        #expect(model.errorMessage != nil)
+        #expect(rpc.genesisCallCount == 0)
+    }
+
+    @Test("Editing the operation invalidates approval of the stale quote")
+    func editingTheOperationInvalidatesApproval() async throws {
+        let (model, wallet, sender, store, _) = makeModel()
+        let firstIntent = try makeIntent()
+        await model.review(firstIntent)
+        let staleQuote = try #require(model.draftQuote)
+
+        let secondIntent = try makeIntent(action: .deactivateStake)
+        await model.review(secondIntent)
+        let freshQuote = try #require(model.draftQuote)
+        #expect(freshQuote != staleQuote)
+
+        await model.approve(staleQuote)
+        #expect(model.errorMessage != nil)
+        #expect(try store.records().isEmpty)
+        #expect(wallet.requestCount == 0)
+        #expect(sender.sendCount == 0)
+
+        await model.approve(freshQuote)
+        #expect(model.errorMessage == nil)
+        #expect(model.receipt == Receipt(intent: secondIntent, signature: Signature(bytes: Data([0x5A])), state: .pending))
+        #expect(wallet.requestCount == 1)
     }
 }

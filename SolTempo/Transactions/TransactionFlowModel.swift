@@ -12,6 +12,8 @@ final class TransactionFlowModel {
 
     /// The receipt of the latest approval, when one succeeded.
     private(set) var receipt: Receipt?
+    /// The quote currently under review, if any.
+    private(set) var draftQuote: TransactionQuote?
     /// Receipts closed by reconciliation, in reconciliation order.
     private(set) var closedReceipts: [Receipt] = []
     private(set) var errorMessage: String?
@@ -27,6 +29,10 @@ final class TransactionFlowModel {
         await coordinator.reconcile()
         closedReceipts = await coordinator.closedReceipts()
     }
+
+    /// Reviews an intent into a bindable quote. Red skeleton: the review
+    /// behavior lands with the green commit.
+    func review(_ intent: TransactionIntent) async {}
 
     /// Approves the reviewed quote. Blocked intents surface an actionable
     /// error while the original receipt stays open; a failed journal write
