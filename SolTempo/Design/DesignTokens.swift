@@ -19,6 +19,8 @@ enum DesignTokens {
     static let monospacedValueFont: Font = .system(.footnote, design: .monospaced)
     /// Color for error and failure states.
     static let errorColor: Color = .red
+    /// Color for success and confirmed states.
+    static let successColor: Color = .green
     /// Color for the shield that hides secret-bearing content.
     static let shieldColor: Color = Color(white: 0.06)
 }

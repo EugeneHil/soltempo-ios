@@ -120,16 +120,57 @@ struct DevnetRPC: DevnetRPCSending {
 
     // MARK: Submission (TransactionSending)
 
+    /// Submits a signed, serialized transaction. The cluster's response
+    /// signature equals the transaction's own signature field, which the
+    /// coordinator journaled before sending.
     func send(_ message: Data) async throws {
-        throw DevnetRPCError.rpcFailed("red skeleton")
+        let result = try await callRPC(
+            method: "sendTransaction",
+            params: [message.base64EncodedString(), ["encoding": "base64"]]
+        )
+        guard result is String else {
+            throw DevnetRPCError.malformedResponse("sendTransaction result is not a signature string")
+        }
     }
 
+    /// The cluster's status observation for the journaled signature. Any
+    /// non-error status (processed, confirmed, finalized) means the
+    /// transaction landed; a program error means it executed and failed.
     func status(of signature: Signature) async throws -> SignatureStatus {
-        throw DevnetRPCError.rpcFailed("red skeleton")
+        let result = try await callRPC(
+            method: "getSignatureStatuses",
+            params: [[Base58.encode(signature.bytes)], ["searchTransactionHistory": false]]
+        )
+        guard let dict = result as? [String: Any], let value = dict["value"] as? [Any] else {
+            throw DevnetRPCError.malformedResponse("getSignatureStatuses result has no value array")
+        }
+        guard let element = value.first else {
+            throw DevnetRPCError.malformedResponse("getSignatureStatuses returned an empty status array")
+        }
+        if element is NSNull { return .notFound }
+        guard let status = element as? [String: Any] else {
+            throw DevnetRPCError.malformedResponse("getSignatureStatuses element is not an object")
+        }
+        if let err = status["err"], !(err is NSNull) {
+            return .failed("\(err)")
+        }
+        return .confirmed
     }
 
+    /// Probes history with an explicit transaction-history search. A completed
+    /// search (signature present or absent) attests coverage; transport and
+    /// RPC failures throw, which the coordinator treats as an undecided
+    /// record. Devnet's API nodes prune old history, so this remains a
+    /// best-effort probe until a stronger coverage signal is available.
     func historyCoverage(for signature: Signature) async throws -> HistoryCoverage {
-        throw DevnetRPCError.rpcFailed("red skeleton")
+        let result = try await callRPC(
+            method: "getSignatureStatuses",
+            params: [[Base58.encode(signature.bytes)], ["searchTransactionHistory": true]]
+        )
+        guard let dict = result as? [String: Any], dict["value"] != nil else {
+            throw DevnetRPCError.malformedResponse("getSignatureStatuses result has no value array")
+        }
+        return .covered
     }
 
     // MARK: JSON-RPC plumbing
