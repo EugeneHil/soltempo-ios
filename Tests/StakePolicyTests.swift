@@ -1,0 +1,202 @@
+import Foundation
+import Testing
+import WalletCore
+@testable import SolTempo
+
+private let wallet = WalletAddress("HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk")
+private let stranger = WalletAddress("Gr8Zs6CuR8trZ5eD8innhZKBU4p5DToXicfu2tPRsJXZ")
+private let stakeAddress = WalletAddress("Stk1111111111111111111111111111111111111")
+
+/// Builds an initialized or delegated position for policy tests.
+private func makePosition(
+    addressOverride: WalletAddress? = nil,
+    staker: WalletAddress = wallet,
+    withdrawer: WalletAddress = wallet,
+    lockup: StakeLockup? = nil,
+    rentExemptReserve: UInt64 = 2_282_880,
+    stakeLamports: UInt64? = nil,
+    activationEpoch: UInt64 = 1,
+    deactivationEpoch: UInt64? = nil,
+    observedEpoch: UInt64
+) -> StakePosition {
+    let delegation = stakeLamports.map {
+        StakeDelegation(
+            voter: StakeFixture.voter,
+            stakeLamports: $0,
+            activationEpoch: activationEpoch,
+            deactivationEpoch: deactivationEpoch
+        )
+    }
+    return StakePosition(
+        address: addressOverride ?? stakeAddress,
+        staker: staker,
+        withdrawer: withdrawer,
+        lockup: lockup,
+        rentExemptReserveLamports: rentExemptReserve,
+        delegation: delegation,
+        observedEpoch: observedEpoch,
+        observedSlot: nil
+    )
+}
+
+/// The availability of one action kind for one address in the policy result.
+private func availability(
+    _ actions: [StakeActionAvailability],
+    kind: StakeActionKind,
+    address: WalletAddress
+) -> StakeActionAvailability? {
+    actions.first { $0.kind == kind && $0.position == address }
+}
+
+@Suite("Stake action policy")
+struct StakePolicyTests {
+    @Test("Initialized accounts offer delegation and withdrawal for the authorities")
+    func initializedAccountsOfferDelegationAndWithdrawal() throws {
+        let position = makePosition(stakeLamports: nil, observedEpoch: 10)
+        let actions = StakePolicy.actions(for: [position], wallet: wallet)
+
+        let delegate = try #require(availability(actions, kind: .delegate, address: stakeAddress))
+        #expect(delegate.available)
+        #expect(delegate.unavailableReason == nil)
+
+        let deactivate = try #require(availability(actions, kind: .deactivate, address: stakeAddress))
+        #expect(!deactivate.available)
+        #expect(deactivate.unavailableReason == "This account was never delegated.")
+
+        let withdraw = try #require(availability(actions, kind: .withdraw, address: stakeAddress))
+        #expect(withdraw.available)
+        #expect(withdraw.unavailableReason == nil)
+    }
+
+    @Test("Activating accounts may deactivate but keep withdrawal locked")
+    func activatingAccountsDeactivateButKeepWithdrawalLocked() throws {
+        let position = makePosition(stakeLamports: 3_000_000_000, activationEpoch: 10, observedEpoch: 10)
+        let actions = StakePolicy.actions(for: [position], wallet: wallet)
+
+        let delegate = try #require(availability(actions, kind: .delegate, address: stakeAddress))
+        #expect(!delegate.available)
+        #expect(delegate.unavailableReason == "This account already has an active delegation.")
+
+        let deactivate = try #require(availability(actions, kind: .deactivate, address: stakeAddress))
+        #expect(deactivate.available)
+
+        let withdraw = try #require(availability(actions, kind: .withdraw, address: stakeAddress))
+        #expect(!withdraw.available)
+        #expect(withdraw.unavailableReason == "Stake is still active — deactivate it first and wait for the epoch to pass.")
+    }
+
+    @Test("Active accounts deactivate for the staker")
+    func activeAccountsDeactivateForTheStaker() throws {
+        let position = makePosition(stakeLamports: 3_000_000_000, activationEpoch: 1, observedEpoch: 10)
+        let actions = StakePolicy.actions(for: [position], wallet: wallet)
+
+        let deactivate = try #require(availability(actions, kind: .deactivate, address: stakeAddress))
+        #expect(deactivate.available)
+
+        let withdraw = try #require(availability(actions, kind: .withdraw, address: stakeAddress))
+        #expect(!withdraw.available)
+        #expect(withdraw.unavailableReason == "Stake is still active — deactivate it first and wait for the epoch to pass.")
+    }
+
+    @Test("Deactivating accounts stay locked until the cooldown epoch passes")
+    func deactivatingAccountsStayLockedUntilCooldown() throws {
+        let position = makePosition(
+            stakeLamports: 4_000_000_000,
+            activationEpoch: 1,
+            deactivationEpoch: 5,
+            observedEpoch: 5
+        )
+        let actions = StakePolicy.actions(for: [position], wallet: wallet)
+
+        let deactivate = try #require(availability(actions, kind: .deactivate, address: stakeAddress))
+        #expect(!deactivate.available)
+        #expect(deactivate.unavailableReason == "Deactivation is already in progress; it completes at epoch 5.")
+
+        let withdraw = try #require(availability(actions, kind: .withdraw, address: stakeAddress))
+        #expect(!withdraw.available)
+        #expect(withdraw.unavailableReason == "Deactivation cools down at epoch 5; funds stay locked until then.")
+    }
+
+    @Test("Fully deactivated accounts withdraw for the withdrawer")
+    func fullyDeactivatedAccountsWithdraw() throws {
+        let position = makePosition(
+            stakeLamports: 4_000_000_000,
+            activationEpoch: 1,
+            deactivationEpoch: 5,
+            observedEpoch: 6
+        )
+        let actions = StakePolicy.actions(for: [position], wallet: wallet)
+
+        let withdraw = try #require(availability(actions, kind: .withdraw, address: stakeAddress))
+        #expect(withdraw.available)
+
+        let deactivate = try #require(availability(actions, kind: .deactivate, address: stakeAddress))
+        #expect(!deactivate.available)
+        #expect(deactivate.unavailableReason == "This delegation is already fully deactivated.")
+    }
+
+    @Test("Withdrawal requires the withdrawer authority even when the stake is free")
+    func withdrawalRequiresTheWithdrawerAuthority() throws {
+        let position = makePosition(withdrawer: stranger, stakeLamports: nil, observedEpoch: 10)
+        let actions = StakePolicy.actions(for: [position], wallet: wallet)
+
+        let withdraw = try #require(availability(actions, kind: .withdraw, address: stakeAddress))
+        #expect(!withdraw.available)
+        #expect(withdraw.unavailableReason == "Only the withdrawer can withdraw from this account.")
+    }
+
+    @Test("Delegation and deactivation require the staker authority")
+    func delegationRequiresTheStakerAuthority() throws {
+        let initialized = makePosition(staker: stranger, stakeLamports: nil, observedEpoch: 10)
+        let initializedActions = StakePolicy.actions(for: [initialized], wallet: wallet)
+        let delegate = try #require(availability(initializedActions, kind: .delegate, address: stakeAddress))
+        #expect(!delegate.available)
+        #expect(delegate.unavailableReason == "Only the staker can delegate this account.")
+
+        let delegated = makePosition(staker: stranger, stakeLamports: 2_000_000_000, activationEpoch: 1, observedEpoch: 10)
+        let delegatedActions = StakePolicy.actions(for: [delegated], wallet: wallet)
+        let deactivate = try #require(availability(delegatedActions, kind: .deactivate, address: stakeAddress))
+        #expect(!deactivate.available)
+        #expect(deactivate.unavailableReason == "Only the staker can deactivate this account.")
+    }
+
+    @Test("A lockup gates every action until its epoch passes")
+    func lockupsGateEveryActionUntilTheEpochPasses() throws {
+        let locked = makePosition(
+            lockup: StakeLockup(unixTimestamp: 0, epoch: 9, custodian: StakeFixture.custodian),
+            stakeLamports: nil,
+            observedEpoch: 5
+        )
+        let lockedActions = StakePolicy.actions(for: [locked], wallet: wallet)
+        let delegate = try #require(availability(lockedActions, kind: .delegate, address: stakeAddress))
+        #expect(!delegate.available)
+        #expect(delegate.unavailableReason == "The lockup is in force until epoch 9.")
+        let withdraw = try #require(availability(lockedActions, kind: .withdraw, address: stakeAddress))
+        #expect(!withdraw.available)
+        #expect(withdraw.unavailableReason == "The lockup is in force until epoch 9.")
+
+        let released = makePosition(
+            lockup: StakeLockup(unixTimestamp: 0, epoch: 9, custodian: StakeFixture.custodian),
+            stakeLamports: nil,
+            observedEpoch: 9
+        )
+        let releasedActions = StakePolicy.actions(for: [released], wallet: wallet)
+        let releasedDelegate = try #require(availability(releasedActions, kind: .delegate, address: stakeAddress))
+        #expect(releasedDelegate.available)
+        let releasedWithdraw = try #require(availability(releasedActions, kind: .withdraw, address: stakeAddress))
+        #expect(releasedWithdraw.available)
+    }
+
+    @Test("Policy reports every action for every position")
+    func policyReportsEveryActionForEveryPosition() throws {
+        let first = makePosition(stakeLamports: nil, observedEpoch: 10)
+        let second = makePosition(
+            addressOverride: WalletAddress("Stk2222222222222222222222222222222222222"),
+            stakeLamports: 2_000_000_000,
+            activationEpoch: 1,
+            observedEpoch: 10
+        )
+        let actions = StakePolicy.actions(for: [first, second], wallet: wallet)
+        #expect(actions.count == 6)
+    }
+}
