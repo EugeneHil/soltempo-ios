@@ -97,7 +97,10 @@ actor TransactionCoordinator {
     /// reconciliation decides its outcome; the original receipt stays open.
     func approve(_ quote: TransactionQuote) async throws -> Receipt {
         let intent = quote.intent
-        if inFlight.contains(intent) || try store.record(for: intent) != nil {
+        if inFlight.contains(intent) {
+            throw ApprovalError.blockedByUnresolvedIntent
+        }
+        if try store.record(for: intent) != nil {
             throw ApprovalError.blockedByUnresolvedIntent
         }
         inFlight.insert(intent)
