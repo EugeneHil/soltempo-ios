@@ -77,7 +77,7 @@ private struct FlowStubRPC: DevnetRPCSending {
     func currentBlockHeight() async throws -> UInt64 { defaultLastValidBlockHeight - 500 }
 }
 
-enum JournalTestError: Error, Equatable {
+enum FlowJournalTestError: Error, Equatable {
     case simulatedWriteFailure
 }
 
@@ -93,7 +93,7 @@ private final class InMemoryPendingTransactionStore: PendingTransactionStore, @u
 
     func save(_ record: PendingTransactionRecord) throws {
         try state.withLock { slot in
-            guard !slot.failWrites else { throw JournalTestError.simulatedWriteFailure }
+            guard !slot.failWrites else { throw FlowJournalTestError.simulatedWriteFailure }
             slot.saveCount += 1
             slot.records.removeAll { $0.intent == record.intent }
             slot.records.append(record)
