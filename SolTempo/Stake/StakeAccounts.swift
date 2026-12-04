@@ -34,8 +34,19 @@ struct StakeAccounts {
 
     /// Every stake position the wallet can withdraw, observed at the source's
     /// current epoch. Uninitialized accounts are skipped; malformed data
-    /// throws. Red skeleton: the read lands with the green commit.
+    /// throws. Callers re-list after any state change to refresh the
+    /// observation, which also rediscovers positions by authority after a
+    /// wallet recovery.
     func list(for wallet: WalletAddress) async throws -> [StakePosition] {
-        throw StakeDecodeError.tooShort(0)
+        let epoch = try await fetcher.currentEpoch()
+        let accounts = try await fetcher.stakeAccounts(withdraw: wallet)
+        return try accounts.compactMap { raw in
+            try StakeAccountDecoder.decode(
+                address: raw.address,
+                data: raw.data,
+                observedEpoch: epoch,
+                observedSlot: raw.observedSlot
+            )
+        }
     }
 }
