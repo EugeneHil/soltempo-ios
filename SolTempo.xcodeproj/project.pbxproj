@@ -24,6 +24,11 @@
 		01000000000000000000000D /* PendingTransactionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000000F /* PendingTransactionStore.swift */; };
 		01000000000000000000000E /* TransactionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000010 /* TransactionCoordinator.swift */; };
 		01000000000000000000000F /* TransactionCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000011 /* TransactionCoordinatorTests.swift */; };
+		010000000000000000000010 /* FilePendingTransactionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000012 /* FilePendingTransactionStore.swift */; };
+		010000000000000000000011 /* TransactionFlowModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000013 /* TransactionFlowModel.swift */; };
+		010000000000000000000012 /* FilePendingTransactionStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000014 /* FilePendingTransactionStoreTests.swift */; };
+		010000000000000000000013 /* DevnetRPCTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000015 /* DevnetRPCTests.swift */; };
+		010000000000000000000014 /* TransactionFlowModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000016 /* TransactionFlowModelTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -55,6 +60,11 @@
 		02000000000000000000000F /* PendingTransactionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingTransactionStore.swift; sourceTree = "<group>"; };
 		020000000000000000000010 /* TransactionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionCoordinator.swift; sourceTree = "<group>"; };
 		020000000000000000000011 /* TransactionCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionCoordinatorTests.swift; sourceTree = "<group>"; };
+		020000000000000000000012 /* FilePendingTransactionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilePendingTransactionStore.swift; sourceTree = "<group>"; };
+		020000000000000000000013 /* TransactionFlowModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionFlowModel.swift; sourceTree = "<group>"; };
+		020000000000000000000014 /* FilePendingTransactionStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilePendingTransactionStoreTests.swift; sourceTree = "<group>"; };
+		020000000000000000000015 /* DevnetRPCTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevnetRPCTests.swift; sourceTree = "<group>"; };
+		020000000000000000000016 /* TransactionFlowModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionFlowModelTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -97,6 +107,8 @@
 				02000000000000000000000C /* TransactionQuote.swift */,
 				02000000000000000000000F /* PendingTransactionStore.swift */,
 				020000000000000000000010 /* TransactionCoordinator.swift */,
+				020000000000000000000012 /* FilePendingTransactionStore.swift */,
+				020000000000000000000013 /* TransactionFlowModel.swift */,
 			);
 			path = Transactions;
 			sourceTree = "<group>";
@@ -125,6 +137,9 @@
 				020000000000000000000008 /* RecoveryViewModelTests.swift */,
 				02000000000000000000000E /* TransactionQuoteTests.swift */,
 				020000000000000000000011 /* TransactionCoordinatorTests.swift */,
+				020000000000000000000014 /* FilePendingTransactionStoreTests.swift */,
+				020000000000000000000015 /* DevnetRPCTests.swift */,
+				020000000000000000000016 /* TransactionFlowModelTests.swift */,
 				040000000000000000000004 /* Fixtures */,
 			);
 			path = Tests;
@@ -232,6 +247,8 @@
 				01000000000000000000000B /* WalletSigning.swift in Sources */,
 				01000000000000000000000D /* PendingTransactionStore.swift in Sources */,
 				01000000000000000000000E /* TransactionCoordinator.swift in Sources */,
+				010000000000000000000010 /* FilePendingTransactionStore.swift in Sources */,
+				010000000000000000000011 /* TransactionFlowModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -244,6 +261,9 @@
 				010000000000000000000006 /* RecoveryViewModelTests.swift in Sources */,
 				01000000000000000000000C /* TransactionQuoteTests.swift in Sources */,
 				01000000000000000000000F /* TransactionCoordinatorTests.swift in Sources */,
+				010000000000000000000012 /* FilePendingTransactionStoreTests.swift in Sources */,
+				010000000000000000000013 /* DevnetRPCTests.swift in Sources */,
+				010000000000000000000014 /* TransactionFlowModelTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

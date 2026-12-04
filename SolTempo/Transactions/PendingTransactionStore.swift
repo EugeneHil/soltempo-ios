@@ -4,7 +4,7 @@ import WalletCore
 /// A durably journaled submission awaiting its outcome. Records hold only
 /// public metadata: the approved intent, the locally computed signature and
 /// the validity bound the outcome is judged against.
-struct PendingTransactionRecord: Sendable, Equatable {
+struct PendingTransactionRecord: Sendable, Equatable, Codable {
     /// The approved operation the record belongs to.
     let intent: TransactionIntent
     /// The signature computed on the device before the first send.

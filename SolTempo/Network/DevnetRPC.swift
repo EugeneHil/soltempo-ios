@@ -118,6 +118,20 @@ struct DevnetRPC: DevnetRPCSending {
         return try scalarValue(from: result, field: nil, method: "getBlockHeight")
     }
 
+    // MARK: Submission (TransactionSending)
+
+    func send(_ message: Data) async throws {
+        throw DevnetRPCError.rpcFailed("red skeleton")
+    }
+
+    func status(of signature: Signature) async throws -> SignatureStatus {
+        throw DevnetRPCError.rpcFailed("red skeleton")
+    }
+
+    func historyCoverage(for signature: Signature) async throws -> HistoryCoverage {
+        throw DevnetRPCError.rpcFailed("red skeleton")
+    }
+
     // MARK: JSON-RPC plumbing
 
     /// Sends one JSON-RPC call to the pinned endpoint and unwraps `result`.
@@ -172,3 +186,7 @@ struct DevnetRPC: DevnetRPCSending {
         return number.uint64Value
     }
 }
+
+/// The Devnet client doubles as the submission transport: signing happens on
+/// the device, and the coordinator journals before this sender ever runs.
+extension DevnetRPC: TransactionSending {}

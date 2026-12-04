@@ -1,0 +1,110 @@
+import Foundation
+import Testing
+import WalletCore
+@testable import SolTempo
+
+private let sourceAddress = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
+private let destinationAddress = "Gr8Zs6CuR8trZ5eD8innhZKBU4p5DToXicfu2tPRsJXZ"
+
+/// Deterministic record factory for journal tests.
+private func makeRecord(
+    action: TransactionIntent.Action = .delegateStake,
+    amountSOL: String = "2",
+    signatureBytes: [UInt8] = [0x01, 0x02]
+) throws -> PendingTransactionRecord {
+    let intent = try TransactionIntent(
+        action: action,
+        amountSOL: amountSOL,
+        source: WalletAddress(sourceAddress),
+        destination: WalletAddress(destinationAddress)
+    )
+    return PendingTransactionRecord(
+        intent: intent,
+        signature: Signature(bytes: Data(signatureBytes)),
+        recentBlockhash: "TestBlockhash11111111111111111111111111111",
+        lastValidBlockHeight: 1_000,
+        cluster: "devnet"
+    )
+}
+
+/// Unique temporary directory per test so journals never overlap.
+private func makeStore() throws -> (store: FilePendingTransactionStore, directory: URL) {
+    let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("soltempo-journal-tests-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    return (FilePendingTransactionStore(directory: directory), directory)
+}
+
+@Suite("Durable pending transaction journal")
+struct FilePendingTransactionStoreTests {
+    @Test("Saved records survive a fresh store instance over the same directory")
+    func savedRecordsSurviveAFreshInstance() throws {
+        let (store, directory) = try makeStore()
+        let first = try makeRecord(action: .delegateStake)
+        let second = try makeRecord(action: .withdrawStake, amountSOL: "1", signatureBytes: [0x03])
+        try store.save(first)
+        try store.save(second)
+
+        let reopened = FilePendingTransactionStore(directory: directory)
+        #expect(try reopened.records() == [first, second])
+    }
+
+    @Test("Removing a record deletes only the target record")
+    func removingDeletesOnlyTheTargetRecord() throws {
+        let (store, _) = try makeStore()
+        let first = try makeRecord(action: .delegateStake)
+        let second = try makeRecord(action: .withdrawStake, amountSOL: "1", signatureBytes: [0x03])
+        try store.save(first)
+        try store.save(second)
+
+        try store.remove(first)
+
+        #expect(try store.records() == [second])
+    }
+
+    @Test("record(for:) finds a journaled record by its intent")
+    func recordForFindsByIntent() throws {
+        let (store, _) = try makeStore()
+        let record = try makeRecord(action: .delegateStake)
+        try store.save(record)
+        let otherIntent = try TransactionIntent(
+            action: .deactivateStake,
+            amountSOL: "3",
+            source: WalletAddress(sourceAddress),
+            destination: WalletAddress(destinationAddress)
+        )
+
+        #expect(try store.record(for: record.intent) == record)
+        #expect(try store.record(for: otherIntent) == nil)
+    }
+
+    @Test("A missing journal reads as an empty journal")
+    func missingJournalReadsAsEmpty() throws {
+        let (store, _) = try makeStore()
+
+        #expect(try store.records().isEmpty)
+        #expect(try store.record(for: (try makeRecord()).intent) == nil)
+    }
+
+    @Test("A corrupted journal reads as empty instead of crashing")
+    func corruptedJournalReadsAsEmpty() throws {
+        let (store, directory) = try makeStore()
+        try Data("not json at all".utf8).write(to: store.journalURL)
+        #expect(FileManager.default.fileExists(atPath: store.journalURL.path))
+
+        #expect(try FilePendingTransactionStore(directory: directory).records().isEmpty)
+    }
+
+    @Test("Saving preserves records written by another instance")
+    func savingMergesWithTheCurrentJournal() throws {
+        let (store, directory) = try makeStore()
+        let first = try makeRecord(action: .delegateStake)
+        try store.save(first)
+
+        let second = try makeRecord(action: .deactivateStake, amountSOL: "3", signatureBytes: [0x09])
+        let anotherInstance = FilePendingTransactionStore(directory: directory)
+        try anotherInstance.save(second)
+
+        #expect(try store.records() == [first, second])
+    }
+}

@@ -1,10 +1,10 @@
 import Foundation
 
 /// Base58 (Bitcoin alphabet) encoding as used for Solana addresses.
-enum Base58 {
+public enum Base58 {
     private static let alphabet = Array("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz")
 
-    static func encode(_ data: Data) -> String {
+    public static func encode(_ data: Data) -> String {
         var bytes = [UInt8](data)
         var leadingZeros = 0
         while leadingZeros < bytes.count, bytes[leadingZeros] == 0 {

@@ -1,7 +1,7 @@
 import Foundation
 
 /// A Solana address: base58 of the SHA-256 digest of an Ed25519 public key.
-public struct WalletAddress: Sendable, Equatable, Hashable, CustomStringConvertible {
+public struct WalletAddress: Sendable, Equatable, Hashable, Codable, CustomStringConvertible {
     public let value: String
 
     public init(_ value: String) {
@@ -12,7 +12,7 @@ public struct WalletAddress: Sendable, Equatable, Hashable, CustomStringConverti
 }
 
 /// A detached Ed25519 signature over one approved message.
-public struct Signature: Sendable, Equatable {
+public struct Signature: Sendable, Equatable, Codable {
     public let bytes: Data
 
     public init(bytes: Data) {
