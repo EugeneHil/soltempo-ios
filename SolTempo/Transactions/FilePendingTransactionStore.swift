@@ -1,0 +1,61 @@
+import Foundation
+
+/// Durable JSON journal for pending submissions, stored in Application Support
+/// with atomic (write-temp-then-rename) saves. Records survive relaunches, so
+/// a journaled outcome stays resolvable across cold starts. A missing or
+/// corrupted journal reads as empty: the custody slot, not the journal, is the
+/// source of truth for the installed wallet.
+struct FilePendingTransactionStore: PendingTransactionStore {
+    /// The journal file location. Exposed for tests to corrupt or inspect.
+    let journalURL: URL
+
+    /// Builds a store over `directory`, defaulting to the app's Application
+    /// Support container.
+    init(directory: URL? = nil) {
+        let base: URL
+        if let directory {
+            base = directory
+        } else if let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            base = support.appendingPathComponent("SolTempo", isDirectory: true)
+        } else {
+            base = FileManager.default.temporaryDirectory
+        }
+        journalURL = base.appendingPathComponent("pending-transactions.json", isDirectory: false)
+    }
+
+    func save(_ record: PendingTransactionRecord) throws {
+        var records = try readRecords()
+        records.removeAll { $0.intent == record.intent }
+        records.append(record)
+        try write(records)
+    }
+
+    func records() throws -> [PendingTransactionRecord] {
+        try readRecords()
+    }
+
+    func remove(_ record: PendingTransactionRecord) throws {
+        var records = try readRecords()
+        records.removeAll { $0 == record }
+        try write(records)
+    }
+
+    func record(for intent: TransactionIntent) throws -> PendingTransactionRecord? {
+        try readRecords().first { $0.intent == intent }
+    }
+
+    // MARK: Persistence
+
+    private func readRecords() throws -> [PendingTransactionRecord] {
+        guard FileManager.default.fileExists(atPath: journalURL.path) else { return [] }
+        let data = try Data(contentsOf: journalURL)
+        return (try? JSONDecoder().decode([PendingTransactionRecord].self, from: data)) ?? []
+    }
+
+    /// Atomically replaces the journal: data is written to a temporary file
+    /// and renamed, so a crash mid-write never leaves a torn journal.
+    private func write(_ records: [PendingTransactionRecord]) throws {
+        let data = try JSONEncoder().encode(records)
+        try data.write(to: journalURL, options: .atomic)
+    }
+}
