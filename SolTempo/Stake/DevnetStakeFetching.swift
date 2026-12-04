@@ -8,10 +8,40 @@ enum StakeProgram {
 
 extension DevnetRPC: StakeAccountFetching {
     func currentEpoch() async throws -> UInt64 {
-        throw DevnetRPCError.rpcFailed("red skeleton")
+        let result = try await callRPC(method: "getEpochInfo", params: [])
+        return try scalarValue(from: result, field: "epoch", method: "getEpochInfo")
     }
 
+    /// Reads every stake account the authority can withdraw from: the native
+    /// stake program filtered by a memcmp on the withdrawer field (offset 92,
+    /// after the variant, rent reserve, lockup and staker).
     func stakeAccounts(withdraw authority: WalletAddress) async throws -> [RawStakeAccount] {
-        throw DevnetRPCError.rpcFailed("red skeleton")
+        let result = try await callRPC(
+            method: "getProgramAccounts",
+            params: [
+                StakeProgram.programId,
+                [
+                    "encoding": "base64",
+                    "filters": [
+                        ["memcmp": ["offset": 92, "bytes": authority.value]],
+                    ],
+                ],
+            ]
+        )
+        guard let entries = result as? [[String: Any]] else {
+            throw DevnetRPCError.malformedResponse("getProgramAccounts result is not an array")
+        }
+        return try entries.map { entry in
+            guard let pubkey = entry["pubkey"] as? String else {
+                throw DevnetRPCError.malformedResponse("getProgramAccounts entry has no pubkey")
+            }
+            guard let account = entry["account"] as? [String: Any],
+                  let dataField = account["data"] as? [Any],
+                  let encoded = dataField.first as? String,
+                  let data = Data(base64Encoded: encoded) else {
+                throw DevnetRPCError.malformedResponse("getProgramAccounts entry has no base64 account data")
+            }
+            return RawStakeAccount(address: WalletAddress(pubkey), data: data, observedSlot: nil)
+        }
     }
 }

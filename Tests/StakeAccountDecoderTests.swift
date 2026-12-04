@@ -74,6 +74,13 @@ enum StakeFixture {
     static func uninitialized() -> Data {
         u32(0)
     }
+
+    /// Serialized data with a variant the decoder must reject.
+    static func unknownVariant(_ variant: UInt32) -> Data {
+        var data = u32(variant)
+        data.append(Data(repeating: 0, count: 120))
+        return data
+    }
 }
 
 @Suite("Stake account decoding")
@@ -175,7 +182,7 @@ struct StakeAccountDecoderTests {
         #expect(throws: StakeDecodeError.unknownVariant(9)) {
             try StakeAccountDecoder.decode(
                 address: WalletAddress("Bad1111111111111111111111111111111111111"),
-                data: StakeFixture.uninitialized(),
+                data: StakeFixture.unknownVariant(9),
                 observedEpoch: 10,
                 observedSlot: nil
             )
