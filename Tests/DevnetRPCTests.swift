@@ -7,7 +7,9 @@ import os
 /// URLProtocol double that intercepts DevnetRPC traffic and serves canned
 /// JSON-RPC responses, keeping the transport tests offline-deterministic.
 private final class MockURLProtocol: URLProtocol, @unchecked Sendable {
-    private struct State {
+    /// The handler and captured request state only run under the shared lock,
+    /// so the container is deliberately exempted from Sendable checking.
+    private struct State: @unchecked Sendable {
         var handler: ((URLRequest, Data?) throws -> (Int, Data))?
         var lastRequest: URLRequest?
         var lastBody: Data?

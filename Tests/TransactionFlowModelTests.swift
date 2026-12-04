@@ -77,6 +77,46 @@ private struct FlowStubRPC: DevnetRPCSending {
     func currentBlockHeight() async throws -> UInt64 { defaultLastValidBlockHeight - 500 }
 }
 
+enum JournalTestError: Error, Equatable {
+    case simulatedWriteFailure
+}
+
+/// In-memory journal double; counts saves and can fail writes on demand.
+private final class InMemoryPendingTransactionStore: PendingTransactionStore, @unchecked Sendable {
+    private struct Slot {
+        var records: [PendingTransactionRecord] = []
+        var saveCount = 0
+        var failWrites = false
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: Slot())
+
+    func save(_ record: PendingTransactionRecord) throws {
+        try state.withLock { slot in
+            guard !slot.failWrites else { throw JournalTestError.simulatedWriteFailure }
+            slot.saveCount += 1
+            slot.records.removeAll { $0.intent == record.intent }
+            slot.records.append(record)
+        }
+    }
+
+    func records() throws -> [PendingTransactionRecord] {
+        state.withLock { $0.records }
+    }
+
+    func remove(_ record: PendingTransactionRecord) throws {
+        state.withLock { slot in
+            slot.records.removeAll { $0 == record }
+        }
+    }
+
+    func record(for intent: TransactionIntent) throws -> PendingTransactionRecord? {
+        state.withLock { slot in
+            slot.records.first { $0.intent == intent }
+        }
+    }
+}
+
 @Suite("Transaction approval flow model")
 struct TransactionFlowModelTests {
     private func makeIntent(action: TransactionIntent.Action = .delegateStake) throws -> TransactionIntent {
