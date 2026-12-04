@@ -31,6 +31,16 @@
 		010000000000000000000014 /* TransactionFlowModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000016 /* TransactionFlowModelTests.swift */; };
 		010000000000000000000015 /* ApprovalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000017 /* ApprovalView.swift */; };
 		010000000000000000000016 /* QuoteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000018 /* QuoteView.swift */; };
+		010000000000000000000017 /* StakeTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000019 /* StakeTypes.swift */; };
+		010000000000000000000018 /* StakePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000001A /* StakePolicy.swift */; };
+		010000000000000000000019 /* StakeAccountDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000001B /* StakeAccountDecoder.swift */; };
+		01000000000000000000001A /* StakeAccounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000001C /* StakeAccounts.swift */; };
+		01000000000000000000001B /* DevnetStakeFetching.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000001D /* DevnetStakeFetching.swift */; };
+		01000000000000000000001C /* StakePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000001E /* StakePolicyTests.swift */; };
+		01000000000000000000001D /* StakeAccountDecoderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000001F /* StakeAccountDecoderTests.swift */; };
+		01000000000000000000001E /* StakeAccountsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000020 /* StakeAccountsTests.swift */; };
+		01000000000000000000001F /* DevnetStakeFetchingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000021 /* DevnetStakeFetchingTests.swift */; };
+		010000000000000000000020 /* MockURLProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000022 /* MockURLProtocol.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -69,6 +79,16 @@
 		020000000000000000000016 /* TransactionFlowModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionFlowModelTests.swift; sourceTree = "<group>"; };
 		020000000000000000000017 /* ApprovalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalView.swift; sourceTree = "<group>"; };
 		020000000000000000000018 /* QuoteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuoteView.swift; sourceTree = "<group>"; };
+		020000000000000000000019 /* StakeTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakeTypes.swift; sourceTree = "<group>"; };
+		02000000000000000000001A /* StakePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakePolicy.swift; sourceTree = "<group>"; };
+		02000000000000000000001B /* StakeAccountDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakeAccountDecoder.swift; sourceTree = "<group>"; };
+		02000000000000000000001C /* StakeAccounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakeAccounts.swift; sourceTree = "<group>"; };
+		02000000000000000000001D /* DevnetStakeFetching.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevnetStakeFetching.swift; sourceTree = "<group>"; };
+		02000000000000000000001E /* StakePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakePolicyTests.swift; sourceTree = "<group>"; };
+		02000000000000000000001F /* StakeAccountDecoderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakeAccountDecoderTests.swift; sourceTree = "<group>"; };
+		020000000000000000000020 /* StakeAccountsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakeAccountsTests.swift; sourceTree = "<group>"; };
+		020000000000000000000021 /* DevnetStakeFetchingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevnetStakeFetchingTests.swift; sourceTree = "<group>"; };
+		020000000000000000000022 /* MockURLProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockURLProtocol.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -94,8 +114,21 @@
 				040000000000000000000007 /* Design */,
 				040000000000000000000008 /* Network */,
 				040000000000000000000009 /* Transactions */,
+				04000000000000000000000A /* Stake */,
 			);
 			path = SolTempo;
+			sourceTree = "<group>";
+		};
+		04000000000000000000000A /* Stake */ = {
+			isa = PBXGroup;
+			children = (
+				020000000000000000000019 /* StakeTypes.swift */,
+				02000000000000000000001A /* StakePolicy.swift */,
+				02000000000000000000001B /* StakeAccountDecoder.swift */,
+				02000000000000000000001C /* StakeAccounts.swift */,
+				02000000000000000000001D /* DevnetStakeFetching.swift */,
+			);
+			path = Stake;
 			sourceTree = "<group>";
 		};
 		040000000000000000000008 /* Network */ = {
@@ -146,6 +179,11 @@
 				020000000000000000000014 /* FilePendingTransactionStoreTests.swift */,
 				020000000000000000000015 /* DevnetRPCTests.swift */,
 				020000000000000000000016 /* TransactionFlowModelTests.swift */,
+				02000000000000000000001E /* StakePolicyTests.swift */,
+				02000000000000000000001F /* StakeAccountDecoderTests.swift */,
+				020000000000000000000020 /* StakeAccountsTests.swift */,
+				020000000000000000000021 /* DevnetStakeFetchingTests.swift */,
+				020000000000000000000022 /* MockURLProtocol.swift */,
 				040000000000000000000004 /* Fixtures */,
 			);
 			path = Tests;
@@ -257,6 +295,11 @@
 				010000000000000000000011 /* TransactionFlowModel.swift in Sources */,
 				010000000000000000000015 /* ApprovalView.swift in Sources */,
 				010000000000000000000016 /* QuoteView.swift in Sources */,
+				010000000000000000000017 /* StakeTypes.swift in Sources */,
+				010000000000000000000018 /* StakePolicy.swift in Sources */,
+				010000000000000000000019 /* StakeAccountDecoder.swift in Sources */,
+				01000000000000000000001A /* StakeAccounts.swift in Sources */,
+				01000000000000000000001B /* DevnetStakeFetching.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -272,6 +315,11 @@
 				010000000000000000000012 /* FilePendingTransactionStoreTests.swift in Sources */,
 				010000000000000000000013 /* DevnetRPCTests.swift in Sources */,
 				010000000000000000000014 /* TransactionFlowModelTests.swift in Sources */,
+				01000000000000000000001C /* StakePolicyTests.swift in Sources */,
+				01000000000000000000001D /* StakeAccountDecoderTests.swift in Sources */,
+				01000000000000000000001E /* StakeAccountsTests.swift in Sources */,
+				01000000000000000000001F /* DevnetStakeFetchingTests.swift in Sources */,
+				010000000000000000000020 /* MockURLProtocol.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
