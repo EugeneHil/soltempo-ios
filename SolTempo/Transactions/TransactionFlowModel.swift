@@ -12,6 +12,8 @@ final class TransactionFlowModel {
 
     /// The receipt of the latest approval, when one succeeded.
     private(set) var receipt: Receipt?
+    /// The quote currently under review, if any.
+    private(set) var draftQuote: TransactionQuote?
     /// Receipts closed by reconciliation, in reconciliation order.
     private(set) var closedReceipts: [Receipt] = []
     private(set) var errorMessage: String?
@@ -28,11 +30,37 @@ final class TransactionFlowModel {
         closedReceipts = await coordinator.closedReceipts()
     }
 
-    /// Approves the reviewed quote. Blocked intents surface an actionable
-    /// error while the original receipt stays open; a failed journal write
-    /// means nothing was sent.
+    /// Reviews an intent into a bindable quote. Withdrawals must target the
+    /// owner's own wallet and are rejected before any network access; Devnet
+    /// quote failures surface as actionable review messages without a draft.
+    func review(_ intent: TransactionIntent) async {
+        errorMessage = nil
+        do {
+            let owner = try await quoter.activeAddress()
+            if intent.action == .withdrawStake && intent.destination != owner {
+                errorMessage = "Withdrawals may only target your own wallet."
+                draftQuote = nil
+                return
+            }
+            draftQuote = try await quoter.quote(intent)
+        } catch let error as QuoteError {
+            draftQuote = nil
+            errorMessage = Self.reviewMessage(for: error)
+        } catch {
+            draftQuote = nil
+            errorMessage = "Review failed: \(error)"
+        }
+    }
+
+    /// Approves the quote under review. Approving a quote that is no longer
+    /// the current draft — the operation was edited — is rejected; the review
+    /// must be repeated for the edited operation.
     func approve(_ quote: TransactionQuote) async {
         errorMessage = nil
+        if let draft = draftQuote, quote != draft {
+            errorMessage = "The reviewed operation changed. Review it again before approving."
+            return
+        }
         do {
             receipt = try await coordinator.approve(quote)
         } catch {
@@ -43,6 +71,26 @@ final class TransactionFlowModel {
             } else {
                 errorMessage = "Approval failed: \(error)"
             }
+        }
+    }
+
+    /// Actionable copy for every quote-review failure.
+    private static func reviewMessage(for error: QuoteError) -> String {
+        switch error {
+        case .amountInvalid(let cause):
+            "The amount is not valid: \(cause)"
+        case .clusterMismatch(let observed):
+            "The endpoint does not serve Devnet (genesis \(observed)). Approval is disabled."
+        case .feeUnavailable:
+            "The network could not price this operation. Approval is disabled."
+        case .insufficientFunds(let needed, let available):
+            "Insufficient funds: the operation needs \(needed) lamports plus fee; the wallet holds \(available)."
+        case .simulationFailed(let reason):
+            "Simulation rejected the operation: \(reason)"
+        case .expiredBlockhash:
+            "The blockhash expired before review finished. Review again for a fresh quote."
+        case .rpcFailed(let reason):
+            "The Devnet endpoint failed: \(reason)"
         }
     }
 }
