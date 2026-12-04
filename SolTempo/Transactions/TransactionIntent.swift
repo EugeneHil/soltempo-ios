@@ -3,7 +3,7 @@ import WalletCore
 
 /// The reviewed operation a quote binds to. The amount arrives as a decimal
 /// SOL string and parses exactly into integer lamports.
-struct TransactionIntent: Sendable, Equatable {
+struct TransactionIntent: Sendable, Equatable, Hashable {
     /// Native staking operations the v1 app supports.
     enum Action: String, Sendable, Equatable, CaseIterable {
         case delegateStake = "Delegate stake"

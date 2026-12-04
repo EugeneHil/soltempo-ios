@@ -1,0 +1,194 @@
+import Foundation
+import WalletCore
+
+/// The observed outcome of a submitted signature.
+enum SignatureStatus: Sendable, Equatable {
+    /// The transaction landed and is confirmed.
+    case confirmed
+    /// The transaction executed and failed.
+    case failed(String)
+    /// No status is visible for the signature.
+    case notFound
+}
+
+/// Whether the cluster's history can attest the absence of a signature once
+/// its blockhash expired.
+enum HistoryCoverage: Sendable, Equatable {
+    /// History covers the validity window; absence is verifiable.
+    case covered
+    /// History is pruned or incomplete; absence is not verifiable.
+    case unavailable
+}
+
+/// Network submission and observation for the coordinator. `send` reports
+/// transport failures by throwing; a thrown send is ambiguous by definition,
+/// and the journaled record keeps the outcome resolvable.
+protocol TransactionSending: Sendable {
+    /// Submits the signed message. A thrown error means the outcome is
+    /// unknown, not that the transaction was rejected.
+    func send(_ message: Data) async throws
+    /// The cluster's status observation for a signature.
+    func status(of signature: Signature) async throws -> SignatureStatus
+    /// Whether history can attest the absence of the signature.
+    func historyCoverage(for signature: Signature) async throws -> HistoryCoverage
+    /// The currently observed block height.
+    func currentBlockHeight() async throws -> UInt64
+}
+
+/// The states a receipt presents.
+enum SubmissionState: Sendable, Equatable, Hashable {
+    /// Submitted; the outcome is not decided yet.
+    case pending
+    /// Confirmed on the cluster.
+    case confirmed
+    /// Executed and failed.
+    case failed(String)
+    /// The blockhash expired and verified history shows the transaction never
+    /// landed; a new quote and explicit approval are permitted.
+    case expiredVerifiedNonInclusion
+    /// History could not decide the outcome after expiry; the intent stays
+    /// blocked across launches.
+    case unresolvedHistory
+}
+
+/// The public receipt of a submitted intent.
+struct Receipt: Sendable, Equatable {
+    let intent: TransactionIntent
+    let signature: Signature
+    let state: SubmissionState
+}
+
+/// Approval failures surfaced to the review UI.
+enum ApprovalError: Error, Equatable {
+    /// The journal rejected the atomic write; submission was aborted before
+    /// any send.
+    case journalWriteFailed
+    /// An equivalent intent is already in flight or journaled with an
+    /// unresolved outcome; the original receipt stays open instead.
+    case blockedByUnresolvedIntent
+}
+
+/// Owns one intent from approval to reconciliation. The intent is reserved
+/// before the first suspension so actor reentrancy cannot double-sign; the
+/// locally computed signature and public metadata are journaled atomically
+/// before the first send. A transport failure after the journal write is
+/// ambiguous: the record keeps the outcome resolvable across launches.
+actor TransactionCoordinator {
+    private let sender: any TransactionSending
+    private let wallet: any WalletSigning
+    private let store: any PendingTransactionStore
+
+    /// Intents currently inside `approve`, reserved before the first
+    /// suspension so a concurrent approval of the same intent cannot sign.
+    private var inFlight: Set<TransactionIntent> = []
+    /// The latest state reconciliation observed per intent.
+    private var observedStates: [TransactionIntent: SubmissionState] = [:]
+    /// Receipts whose outcome was decided and whose records were closed.
+    private var closed: [Receipt] = []
+
+    init(sender: any TransactionSending, wallet: any WalletSigning, store: any PendingTransactionStore) {
+        self.sender = sender
+        self.wallet = wallet
+        self.store = store
+    }
+
+    /// Approves the reviewed quote: sign locally, journal atomically, then
+    /// send. A journaled record for the same intent blocks approval until
+    /// reconciliation decides its outcome; the original receipt stays open.
+    func approve(_ quote: TransactionQuote) async throws -> Receipt {
+        let intent = quote.intent
+        if inFlight.contains(intent) {
+            throw ApprovalError.blockedByUnresolvedIntent
+        }
+        if try store.record(for: intent) != nil {
+            throw ApprovalError.blockedByUnresolvedIntent
+        }
+        inFlight.insert(intent)
+        defer { inFlight.remove(intent) }
+
+        let signature = try await wallet.sign(
+            ApprovedMessage(data: quote.messageData, purpose: intent.action.rawValue)
+        )
+        let record = PendingTransactionRecord(
+            intent: intent,
+            signature: signature,
+            recentBlockhash: quote.recentBlockhash,
+            lastValidBlockHeight: quote.lastValidBlockHeight,
+            cluster: "devnet"
+        )
+        do {
+            try store.save(record)
+        } catch {
+            throw ApprovalError.journalWriteFailed
+        }
+        // The journal owns the outcome from here. A thrown send is ambiguous,
+        // not a rejection, so the record survives and stays reconcilable.
+        do {
+            try await sender.send(quote.messageData)
+        } catch {
+            // Ambiguous transport outcome; leave the record pending.
+        }
+        observedStates[intent] = .pending
+        return Receipt(intent: intent, signature: signature, state: .pending)
+    }
+
+    /// The receipt for an equivalent intent: the journaled original with its
+    /// latest observed state when one exists, otherwise nil.
+    func receipt(for intent: TransactionIntent) throws -> Receipt? {
+        guard let record = try store.record(for: intent) else {
+            return nil
+        }
+        return Receipt(
+            intent: intent,
+            signature: record.signature,
+            state: observedStates[intent] ?? .pending
+        )
+    }
+
+    /// Reconciles every journaled record against the cluster: confirmation
+    /// completes receipts, definitive failures and verified non-inclusion
+    /// close them, and undecided records stay journaled and blocked.
+    func reconcile() async {
+        guard let records = try? store.records() else { return }
+        for record in records {
+            do {
+                let state = try await resolve(record)
+                observedStates[record.intent] = state
+                switch state {
+                case .pending, .unresolvedHistory:
+                    continue
+                case .confirmed, .failed, .expiredVerifiedNonInclusion:
+                    try? store.remove(record)
+                    closed.append(
+                        Receipt(intent: record.intent, signature: record.signature, state: state)
+                    )
+                }
+            } catch {
+                // Observation failed; the record stays journaled and pending.
+            }
+        }
+    }
+
+    /// Receipts closed by reconciliation, in reconciliation order.
+    func closedReceipts() -> [Receipt] {
+        closed
+    }
+
+    /// Observes one record: its signature status when visible, the validity
+    /// window when it is not, and verified history once the window closed.
+    private func resolve(_ record: PendingTransactionRecord) async throws -> SubmissionState {
+        switch try await sender.status(of: record.signature) {
+        case .confirmed:
+            return .confirmed
+        case .failed(let message):
+            return .failed(message)
+        case .notFound:
+            let height = try await sender.currentBlockHeight()
+            guard height >= record.lastValidBlockHeight else {
+                return .pending
+            }
+            let coverage = try await sender.historyCoverage(for: record.signature)
+            return coverage == .covered ? .expiredVerifiedNonInclusion : .unresolvedHistory
+        }
+    }
+}

@@ -21,6 +21,9 @@
 		01000000000000000000000A /* TransactionQuote.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000000C /* TransactionQuote.swift */; };
 		01000000000000000000000B /* WalletSigning.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000000D /* WalletSigning.swift */; };
 		01000000000000000000000C /* TransactionQuoteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000000E /* TransactionQuoteTests.swift */; };
+		01000000000000000000000D /* PendingTransactionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000000F /* PendingTransactionStore.swift */; };
+		01000000000000000000000E /* TransactionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000010 /* TransactionCoordinator.swift */; };
+		01000000000000000000000F /* TransactionCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000011 /* TransactionCoordinatorTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -49,6 +52,9 @@
 		02000000000000000000000C /* TransactionQuote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionQuote.swift; sourceTree = "<group>"; };
 		02000000000000000000000D /* WalletSigning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletSigning.swift; sourceTree = "<group>"; };
 		02000000000000000000000E /* TransactionQuoteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionQuoteTests.swift; sourceTree = "<group>"; };
+		02000000000000000000000F /* PendingTransactionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingTransactionStore.swift; sourceTree = "<group>"; };
+		020000000000000000000010 /* TransactionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionCoordinator.swift; sourceTree = "<group>"; };
+		020000000000000000000011 /* TransactionCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionCoordinatorTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -89,6 +95,8 @@
 			children = (
 				02000000000000000000000B /* TransactionIntent.swift */,
 				02000000000000000000000C /* TransactionQuote.swift */,
+				02000000000000000000000F /* PendingTransactionStore.swift */,
+				020000000000000000000010 /* TransactionCoordinator.swift */,
 			);
 			path = Transactions;
 			sourceTree = "<group>";
@@ -116,6 +124,7 @@
 				110000000000000000000001 /* WalletTests.swift */,
 				020000000000000000000008 /* RecoveryViewModelTests.swift */,
 				02000000000000000000000E /* TransactionQuoteTests.swift */,
+				020000000000000000000011 /* TransactionCoordinatorTests.swift */,
 				040000000000000000000004 /* Fixtures */,
 			);
 			path = Tests;
@@ -221,6 +230,8 @@
 				010000000000000000000009 /* TransactionIntent.swift in Sources */,
 				01000000000000000000000A /* TransactionQuote.swift in Sources */,
 				01000000000000000000000B /* WalletSigning.swift in Sources */,
+				01000000000000000000000D /* PendingTransactionStore.swift in Sources */,
+				01000000000000000000000E /* TransactionCoordinator.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -232,6 +243,7 @@
 				100000000000000000000003 /* WalletTests.swift in Sources */,
 				010000000000000000000006 /* RecoveryViewModelTests.swift in Sources */,
 				01000000000000000000000C /* TransactionQuoteTests.swift in Sources */,
+				01000000000000000000000F /* TransactionCoordinatorTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
