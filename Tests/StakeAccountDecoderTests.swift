@@ -31,13 +31,12 @@ enum StakeFixture {
         Data(bytes)
     }
 
-    /// Serialized `StakeStateV2::Initialized` account.
-    static func initialized(
-        rentExemptReserve: UInt64 = 2_282_880,
-        lockup: StakeLockup? = nil
+    /// The meta section shared by the initialized and stake variants.
+    private static func meta(
+        rentExemptReserve: UInt64,
+        lockup: StakeLockup?
     ) -> Data {
-        var data = u32(1)
-        data.append(u64(rentExemptReserve))
+        var data = u64(rentExemptReserve)
         if let lockup {
             data.append(i64(lockup.unixTimestamp))
             data.append(u64(lockup.epoch))
@@ -52,6 +51,16 @@ enum StakeFixture {
         return data
     }
 
+    /// Serialized `StakeStateV2::Initialized` account.
+    static func initialized(
+        rentExemptReserve: UInt64 = 2_282_880,
+        lockup: StakeLockup? = nil
+    ) -> Data {
+        var data = u32(1)
+        data.append(meta(rentExemptReserve: rentExemptReserve, lockup: lockup))
+        return data
+    }
+
     /// Serialized `StakeStateV2::Stake` account.
     static func delegated(
         rentExemptReserve: UInt64 = 2_282_880,
@@ -60,7 +69,8 @@ enum StakeFixture {
         activationEpoch: UInt64,
         deactivationEpoch: UInt64? = nil
     ) -> Data {
-        var data = initialized(rentExemptReserve: rentExemptReserve, lockup: lockup)
+        var data = u32(2)
+        data.append(meta(rentExemptReserve: rentExemptReserve, lockup: lockup))
         data.append(UInt8(0)) // stake flags
         data.append(pubkey(voterBytes))
         data.append(u64(stakeLamports))
