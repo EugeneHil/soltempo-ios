@@ -175,8 +175,8 @@ struct DevnetRPC: DevnetRPCSending {
 
     // MARK: JSON-RPC plumbing
 
-    /// Sends one JSON-RPC call to the pinned endpoint and unwraps `result`.
-    private func callRPC(method: String, params: [Any]) async throws -> Any {
+    /// Sends one JSON-RPC call to the pinned endpoint and unwraps `result`.\n    /// Internal so the stake fetching extension in a separate file can reuse the transport.
+    func callRPC(method: String, params: [Any]) async throws -> Any {
         var request = URLRequest(url: Self.endpoint)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -213,7 +213,7 @@ struct DevnetRPC: DevnetRPCSending {
 
     /// Extracts an unsigned-integer field from a JSON-RPC result object, or the
     /// result itself when `field` is nil.
-    private func scalarValue(from result: Any, field: String?, method: String) throws -> UInt64 {
+    func scalarValue(from result: Any, field: String?, method: String) throws -> UInt64 {
         var candidate: Any? = result
         if let field {
             guard let dict = result as? [String: Any] else {
