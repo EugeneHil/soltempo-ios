@@ -19,13 +19,19 @@ struct SolTempoApp: App {
 
     var body: some Scene {
         WindowGroup {
-            WalletView(model: walletModel)
-                .task { await flowModel.reconcile() }
-                .onChange(of: scenePhase) { _, phase in
-                    if phase == .active {
-                        Task { await flowModel.reconcile() }
-                    }
+            Group {
+                if case .active(let address) = walletModel.phase {
+                    QuoteView(flow: flowModel, walletAddress: address)
+                } else {
+                    WalletView(model: walletModel)
                 }
+            }
+            .task { await flowModel.reconcile() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    Task { await flowModel.reconcile() }
+                }
+            }
         }
     }
 }

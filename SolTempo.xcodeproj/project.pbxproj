@@ -30,6 +30,7 @@
 		010000000000000000000013 /* DevnetRPCTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000015 /* DevnetRPCTests.swift */; };
 		010000000000000000000014 /* TransactionFlowModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000016 /* TransactionFlowModelTests.swift */; };
 		010000000000000000000015 /* ApprovalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000017 /* ApprovalView.swift */; };
+		010000000000000000000016 /* QuoteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000018 /* QuoteView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -67,6 +68,7 @@
 		020000000000000000000015 /* DevnetRPCTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevnetRPCTests.swift; sourceTree = "<group>"; };
 		020000000000000000000016 /* TransactionFlowModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionFlowModelTests.swift; sourceTree = "<group>"; };
 		020000000000000000000017 /* ApprovalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalView.swift; sourceTree = "<group>"; };
+		020000000000000000000018 /* QuoteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuoteView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -112,6 +114,7 @@
 				020000000000000000000012 /* FilePendingTransactionStore.swift */,
 				020000000000000000000013 /* TransactionFlowModel.swift */,
 				020000000000000000000017 /* ApprovalView.swift */,
+				020000000000000000000018 /* QuoteView.swift */,
 			);
 			path = Transactions;
 			sourceTree = "<group>";
@@ -253,6 +256,7 @@
 				010000000000000000000010 /* FilePendingTransactionStore.swift in Sources */,
 				010000000000000000000011 /* TransactionFlowModel.swift in Sources */,
 				010000000000000000000015 /* ApprovalView.swift in Sources */,
+				010000000000000000000016 /* QuoteView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

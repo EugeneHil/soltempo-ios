@@ -70,11 +70,16 @@ actor TransactionQuoter {
         self.wallet = wallet
     }
 
+    /// The active wallet address, forwarded from custody for review policies
+    /// such as the withdrawal-destination check.
+    func activeAddress() async throws -> WalletAddress? {
+        try await wallet.activeAddress()
+    }
+
     /// Reviews an intent against Devnet: cluster identity, balance, exact
     /// message fee, simulation and blockhash freshness. Every failure keeps
     /// approval disabled until a fresh quote passes the same checks.
-    func quote(_ intent: TransactionIntent) async throws -> TransactionQuote {
-        let genesis = try await rpc.genesisHash()
+    func quote(_ intent: TransactionIntent) async throws -> TransactionQuote {        let genesis = try await rpc.genesisHash()
         guard genesis == DevnetRPC.devnetGenesisHash else {
             throw QuoteError.clusterMismatch(observed: genesis)
         }
