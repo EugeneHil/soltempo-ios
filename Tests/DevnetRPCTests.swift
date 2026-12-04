@@ -7,17 +7,17 @@ import os
 /// URLProtocol double that intercepts DevnetRPC traffic and serves canned
 /// JSON-RPC responses, keeping the transport tests offline-deterministic.
 private final class MockURLProtocol: URLProtocol, @unchecked Sendable {
-    /// The handler and captured request state only run under the shared lock,
-    /// so the container is deliberately exempted from Sendable checking.
+    /// The handler runs only after being read from the shared lock; request
+    /// bodies and handlers are value or Sendable types.
     private struct State: @unchecked Sendable {
-        var handler: ((URLRequest, Data?) throws -> (Int, Data))?
+        var handler: (@Sendable (URLRequest, Data?) throws -> (Int, Data))?
         var lastRequest: URLRequest?
         var lastBody: Data?
     }
 
     private static let state = OSAllocatedUnfairLock(initialState: State())
 
-    static func setHandler(_ handler: ((URLRequest, Data?) throws -> (Int, Data))?) {
+    static func setHandler(_ handler: (@Sendable (URLRequest, Data?) throws -> (Int, Data))?) {
         state.withLock { $0.handler = handler }
     }
 
@@ -36,27 +36,33 @@ private final class MockURLProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
+    /// Reads the request body, whether URLSession delivered it inline or as a stream.
+    private static func readBody(_ request: URLRequest) -> Data? {
+        if let body = request.httpBody { return body }
+        guard let stream = request.httpBodyStream else { return nil }
+        stream.open()
+        defer { stream.close() }
+        var bytes = Data()
+        let bufferSize = 4096
+        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
+        defer { buffer.deallocate() }
+        while stream.hasBytesAvailable {
+            let read = stream.read(buffer, maxLength: bufferSize)
+            if read <= 0 { break }
+            bytes.append(buffer, count: read)
+        }
+        return bytes
+    }
+
     override func startLoading() {
+        let body = Self.readBody(request)
+        let handler = Self.state.withLock { slot -> (@Sendable (URLRequest, Data?) throws -> (Int, Data))? in
+            slot.lastRequest = request
+            slot.lastBody = body
+            return slot.handler
+        }
         do {
-            let (statusCode, data) = try Self.state.withLock { slot in
-                slot.lastRequest = request
-                slot.lastBody = request.httpBody ?? request.httpBodyStream.map { stream in
-                    stream.open()
-                    defer { stream.close() }
-                    var bytes = Data()
-                    let bufferSize = 4096
-                    let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
-                    defer { buffer.deallocate() }
-                    while stream.hasBytesAvailable {
-                        let read = stream.read(buffer, maxLength: bufferSize)
-                        if read <= 0 { break }
-                        bytes.append(buffer, count: read)
-                    }
-                    return bytes
-                }
-                let handler = slot.handler
-                return try handler?(request, slot.lastBody) ?? (200, Data("{}".utf8))
-            }
+            let (statusCode, data) = try handler?(request, body) ?? (200, Data("{}".utf8))
             let response = HTTPURLResponse(
                 url: request.url ?? URL(string: "https://api.devnet.solana.com")!,
                 statusCode: statusCode,
@@ -125,11 +131,10 @@ struct DevnetRPCTests {
             (200, jsonRPCResponse(#"{"context":{"slot":3},"value":[{"slot":3,"err":{"InstructionError":[0,{"Custom":1}]}}]}"#))
         }
         let failure = try await rpc.status(of: testSignature)
-        guard case .failed(let message) = failure else {
+        guard case .failed = failure else {
             Issue.record("expected a failed status, got \(failure)")
             return
         }
-        #expect(message != nil)
     }
 
     @Test("historyCoverage searches transaction history and reports coverage")

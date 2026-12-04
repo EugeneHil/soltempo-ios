@@ -42,6 +42,10 @@ private final class FlowFakeSender: TransactionSending, @unchecked Sendable {
         state.withLock { $0.status = value }
     }
 
+    func setHeight(_ value: UInt64) {
+        state.withLock { $0.height = value }
+    }
+
     var sendCount: Int {
         state.withLock { $0.sendCount }
     }
@@ -118,6 +122,7 @@ private final class InMemoryPendingTransactionStore: PendingTransactionStore, @u
 }
 
 @Suite("Transaction approval flow model")
+@MainActor
 struct TransactionFlowModelTests {
     private func makeIntent(action: TransactionIntent.Action = .delegateStake) throws -> TransactionIntent {
         try TransactionIntent(
