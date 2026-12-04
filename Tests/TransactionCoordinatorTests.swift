@@ -1,0 +1,389 @@
+import Foundation
+import Testing
+import WalletCore
+import os
+@testable import SolTempo
+
+/// Public, non-secret addresses used as review labels only.
+private let sourceAddress = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
+private let destinationAddress = "Gr8Zs6CuR8trZ5eD8innhZKBU4p5DToXicfu2tPRsJXZ"
+private let defaultFeeLamports: UInt64 = 5_000
+private let defaultBalanceLamports: UInt64 = 5_000_000_000
+private let defaultBlockhash = "FakeBlockhash11111111111111111111111111111111"
+private let defaultLastValidBlockHeight: UInt64 = 1_000
+
+/// Signing double that counts requests and returns a stable fake signature.
+private final class CountingWallet: WalletSigning, @unchecked Sendable {
+    private struct State {
+        var count = 0
+        var signature: Signature = Signature(bytes: Data([0x5A]))
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    /// Makes subsequent signatures distinct from earlier ones.
+    func rotateSignature() {
+        state.withLock { $0.signature = Signature(bytes: $0.signature.bytes + Data([0x5A])) }
+    }
+
+    func sign(_ message: ApprovedMessage) async throws -> Signature {
+        state.withLock { slot in
+            slot.count += 1
+            return slot.signature
+        }
+    }
+
+    func activeAddress() async throws -> WalletAddress? {
+        WalletAddress(sourceAddress)
+    }
+
+    var requestCount: Int {
+        state.withLock { $0.count }
+    }
+}
+
+/// Programmable sending double: records sends, simulates statuses, coverage
+/// and heights, and can throw on send or status like a flaky transport.
+private final class FakeSender: TransactionSending, @unchecked Sendable {
+    private struct State {
+        var sendCount = 0
+        var sendError: Error?
+        var status: SignatureStatus = .notFound
+        var statusError: Error?
+        var coverage: HistoryCoverage = .unavailable
+        var height: UInt64 = defaultLastValidBlockHeight - 500
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    func makeSendThrow(_ error: Error) {
+        state.withLock { $0.sendError = error }
+    }
+
+    func makeStatusThrow(_ error: Error) {
+        state.withLock { $0.statusError = error }
+    }
+
+    func setStatus(_ value: SignatureStatus) {
+        state.withLock { $0.status = value }
+    }
+
+    func setCoverage(_ value: HistoryCoverage) {
+        state.withLock { $0.coverage = value }
+    }
+
+    func setHeight(_ value: UInt64) {
+        state.withLock { $0.height = value }
+    }
+
+    var sendCount: Int {
+        state.withLock { $0.sendCount }
+    }
+
+    func send(_ message: Data) async throws {
+        try state.withLock { slot in
+            slot.sendCount += 1
+            if let error = slot.sendError { throw error }
+        }
+    }
+
+    func status(of signature: Signature) async throws -> SignatureStatus {
+        try state.withLock { slot in
+            if let error = slot.statusError { throw error }
+            return slot.status
+        }
+    }
+
+    func historyCoverage(for signature: Signature) async throws -> HistoryCoverage {
+        state.withLock { $0.coverage }
+    }
+
+    func currentBlockHeight() async throws -> UInt64 {
+        state.withLock { $0.height }
+    }
+}
+
+enum JournalTestError: Error, Equatable {
+    case simulatedWriteFailure
+}
+
+/// In-memory journal double; counts saves and can fail writes on demand.
+private final class InMemoryPendingTransactionStore: PendingTransactionStore, @unchecked Sendable {
+    private struct State {
+        var records: [PendingTransactionRecord] = []
+        var saveCount = 0
+        var failWrites = false
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    func armWriteFailures() {
+        state.withLock { $0.failWrites = true }
+    }
+
+    var saveCount: Int {
+        state.withLock { $0.saveCount }
+    }
+
+    func save(_ record: PendingTransactionRecord) throws {
+        try state.withLock { slot in
+            guard !slot.failWrites else { throw JournalTestError.simulatedWriteFailure }
+            slot.saveCount += 1
+            slot.records.removeAll { $0.intent == record.intent }
+            slot.records.append(record)
+        }
+    }
+
+    func records() throws -> [PendingTransactionRecord] {
+        state.withLock { $0.records }
+    }
+
+    func remove(_ record: PendingTransactionRecord) throws {
+        state.withLock { slot in
+            slot.records.removeAll { $0 == record }
+        }
+    }
+
+    func record(for intent: TransactionIntent) throws -> PendingTransactionRecord? {
+        state.withLock { slot in
+            slot.records.first { $0.intent == intent }
+        }
+    }
+}
+
+private struct SendTransportError: Error, CustomStringConvertible {
+    let description = "simulated timeout after server acceptance"
+}
+
+@Suite("Transaction submission and reconciliation")
+struct TransactionCoordinatorTests {
+    private func makeIntent(action: TransactionIntent.Action = .delegateStake, amountSOL: String = "2") throws -> TransactionIntent {
+        try TransactionIntent(
+            action: action,
+            amountSOL: amountSOL,
+            source: WalletAddress(sourceAddress),
+            destination: WalletAddress(destinationAddress)
+        )
+    }
+
+    private func makeQuote(intent: TransactionIntent, blockhash: String = defaultBlockhash) -> TransactionQuote {
+        TransactionQuote(
+            intent: intent,
+            feeLamports: defaultFeeLamports,
+            balanceLamports: defaultBalanceLamports,
+            recentBlockhash: blockhash,
+            lastValidBlockHeight: defaultLastValidBlockHeight,
+            messageData: StakeMessageAssembler.assemble(intent: intent, recentBlockhash: blockhash)
+        )
+    }
+
+    private func makeStack() -> (coordinator: TransactionCoordinator, wallet: CountingWallet, sender: FakeSender, store: InMemoryPendingTransactionStore) {
+        let wallet = CountingWallet()
+        let sender = FakeSender()
+        let store = InMemoryPendingTransactionStore()
+        let coordinator = TransactionCoordinator(sender: sender, wallet: wallet, store: store)
+        return (coordinator, wallet, sender, store)
+    }
+
+    @Test("A double tap reserves one intent and signs exactly once")
+    func doubleTapSignsExactlyOnce() async throws {
+        let (coordinator, wallet, sender, store) = makeStack()
+        let intent = try makeIntent()
+        let quote = makeQuote(intent: intent)
+
+        let firstTask = Task<Receipt, Error> { try await coordinator.approve(quote) }
+        let secondTask = Task<Receipt, Error> { try await coordinator.approve(quote) }
+        let outcomes = [await firstTask.result, await secondTask.result]
+
+        let receipts = outcomes.compactMap { try? $0.get() }
+        let errors = outcomes.compactMap { outcome -> ApprovalError? in
+            if case .failure(let error as ApprovalError) = outcome { return error }
+            return nil
+        }
+        #expect(receipts.count == 1)
+        #expect(receipts.first?.state == .pending)
+        #expect(errors == [.blockedByUnresolvedIntent])
+        #expect(wallet.requestCount == 1)
+        #expect(store.saveCount == 1)
+        #expect(sender.sendCount == 1)
+    }
+
+    @Test("A failed journal write aborts the submission before any send")
+    func failedJournalWriteAbortsSubmission() async throws {
+        let (coordinator, wallet, sender, store) = makeStack()
+        store.armWriteFailures()
+        let quote = makeQuote(intent: try makeIntent())
+
+        await #expect(throws: ApprovalError.journalWriteFailed) {
+            try await coordinator.approve(quote)
+        }
+        #expect(wallet.requestCount == 1)
+        #expect(sender.sendCount == 0)
+        #expect(try store.records().isEmpty)
+    }
+
+    @Test("A timeout after server acceptance keeps the record and reconciles without resubmitting")
+    func timeoutAfterAcceptanceReconcilesWithoutResubmission() async throws {
+        let (coordinator, wallet, sender, store) = makeStack()
+        sender.makeSendThrow(SendTransportError())
+        let intent = try makeIntent()
+        let receipt = try await coordinator.approve(makeQuote(intent: intent))
+
+        #expect(receipt.state == .pending)
+        #expect(try store.records().count == 1)
+
+        // Relaunch: a fresh coordinator over the same journal and sender.
+        let relaunched = TransactionCoordinator(sender: sender, wallet: wallet, store: store)
+        sender.setStatus(.confirmed)
+        await relaunched.reconcile()
+
+        #expect(try store.records().isEmpty)
+        let closed = await relaunched.closedReceipts()
+        #expect(closed == [Receipt(intent: intent, signature: receipt.signature, state: .confirmed)])
+        #expect(wallet.requestCount == 1)
+        #expect(sender.sendCount == 1)
+    }
+
+    @Test("A missing status within validity stays pending")
+    func missingStatusWithinValidityStaysPending() async throws {
+        let (coordinator, wallet, sender, store) = makeStack()
+        let intent = try makeIntent()
+        let receipt = try await coordinator.approve(makeQuote(intent: intent))
+
+        sender.setStatus(.notFound)
+        sender.setHeight(defaultLastValidBlockHeight - 1)
+        await coordinator.reconcile()
+
+        #expect(try store.records().count == 1)
+        let opened = try await coordinator.receipt(for: intent)
+        #expect(opened == Receipt(intent: intent, signature: receipt.signature, state: .pending))
+        #expect(wallet.requestCount == 1)
+    }
+
+    @Test("Expiry with unavailable history blocks duplicates and opens the original receipt")
+    func expiryWithUnavailableHistoryBlocksDuplicates() async throws {
+        let (coordinator, wallet, sender, store) = makeStack()
+        let intent = try makeIntent()
+        let original = try await coordinator.approve(makeQuote(intent: intent))
+
+        sender.setStatus(.notFound)
+        sender.setCoverage(.unavailable)
+        sender.setHeight(defaultLastValidBlockHeight)
+        await coordinator.reconcile()
+
+        await #expect(throws: ApprovalError.blockedByUnresolvedIntent) {
+            try await coordinator.approve(makeQuote(intent: intent, blockhash: "RefreshedBlockhash"))
+        }
+        let opened = try await coordinator.receipt(for: intent)
+        #expect(opened == Receipt(intent: intent, signature: original.signature, state: .unresolvedHistory))
+        #expect(try store.records().count == 1)
+        #expect(wallet.requestCount == 1)
+        #expect(sender.sendCount == 1)
+    }
+
+    @Test("Restored history with a confirmation completes the receipt without resubmitting")
+    func restoredConfirmationCompletesWithoutResubmitting() async throws {
+        let (coordinator, wallet, sender, store) = makeStack()
+        let intent = try makeIntent()
+        let original = try await coordinator.approve(makeQuote(intent: intent))
+
+        sender.setStatus(.notFound)
+        sender.setCoverage(.unavailable)
+        sender.setHeight(defaultLastValidBlockHeight)
+        await coordinator.reconcile()
+        #expect(try store.records().count == 1)
+
+        sender.setStatus(.confirmed)
+        await coordinator.reconcile()
+
+        #expect(try store.records().isEmpty)
+        let closed = await coordinator.closedReceipts()
+        #expect(closed == [Receipt(intent: intent, signature: original.signature, state: .confirmed)])
+        #expect(wallet.requestCount == 1)
+        #expect(sender.sendCount == 1)
+    }
+
+    @Test("Verified non-inclusion after expiry permits a new quote and explicit approval")
+    func verifiedNonInclusionPermitsNewApproval() async throws {
+        let (coordinator, wallet, sender, store) = makeStack()
+        let intent = try makeIntent()
+        _ = try await coordinator.approve(makeQuote(intent: intent))
+
+        sender.setStatus(.notFound)
+        sender.setCoverage(.covered)
+        sender.setHeight(defaultLastValidBlockHeight)
+        await coordinator.reconcile()
+
+        #expect(try store.records().isEmpty)
+        let closed = await coordinator.closedReceipts()
+        #expect(closed.map(\.state) == [.expiredVerifiedNonInclusion])
+
+        wallet.rotateSignature()
+        let second = try await coordinator.approve(makeQuote(intent: intent, blockhash: "RefreshedBlockhash"))
+        #expect(second.state == .pending)
+        #expect(try store.records().count == 1)
+        #expect(wallet.requestCount == 2)
+        #expect(sender.sendCount == 2)
+    }
+
+    @Test("A definitive failure closes the receipt and permits a new approval")
+    func definitiveFailurePermitsNewApproval() async throws {
+        let (coordinator, wallet, sender, store) = makeStack()
+        let intent = try makeIntent()
+        _ = try await coordinator.approve(makeQuote(intent: intent))
+
+        sender.setStatus(.failed("InstructionFailed"))
+        await coordinator.reconcile()
+
+        #expect(try store.records().isEmpty)
+        let closed = await coordinator.closedReceipts()
+        #expect(closed.map(\.state) == [.failed("InstructionFailed")])
+
+        wallet.rotateSignature()
+        let second = try await coordinator.approve(makeQuote(intent: intent, blockhash: "RefreshedBlockhash"))
+        #expect(second.state == .pending)
+        #expect(wallet.requestCount == 2)
+        #expect(sender.sendCount == 2)
+    }
+
+    @Test("A bare null from incomplete history keeps the intent blocked")
+    func bareNullFromIncompleteHistoryKeepsIntentBlocked() async throws {
+        let (coordinator, wallet, sender, store) = makeStack()
+        let intent = try makeIntent()
+        _ = try await coordinator.approve(makeQuote(intent: intent))
+
+        sender.setStatus(.notFound)
+        sender.setCoverage(.unavailable)
+        sender.setHeight(defaultLastValidBlockHeight + 1)
+        await coordinator.reconcile()
+
+        // Even a later observation that throws leaves the record in place.
+        sender.makeStatusThrow(SendTransportError())
+        await coordinator.reconcile()
+
+        #expect(try store.records().count == 1)
+        await #expect(throws: ApprovalError.blockedByUnresolvedIntent) {
+            try await coordinator.approve(makeQuote(intent: intent, blockhash: "RefreshedBlockhash"))
+        }
+        #expect(wallet.requestCount == 1)
+    }
+
+    @Test("Reconcile processes every journaled record")
+    func reconcileProcessesAllRecords() async throws {
+        let (coordinator, wallet, sender, store) = makeStack()
+        let firstIntent = try makeIntent()
+        let secondIntent = try makeIntent(action: .deactivateStake)
+        _ = try await coordinator.approve(makeQuote(intent: firstIntent))
+        _ = try await coordinator.approve(makeQuote(intent: secondIntent))
+        #expect(try store.records().count == 2)
+
+        sender.setStatus(.confirmed)
+        await coordinator.reconcile()
+
+        #expect(try store.records().isEmpty)
+        let closed = await coordinator.closedReceipts()
+        #expect(closed.count == 2)
+        #expect(closed.allSatisfy { $0.state == .confirmed })
+        #expect(wallet.requestCount == 2)
+    }
+}
