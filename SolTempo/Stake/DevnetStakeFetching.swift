@@ -3,7 +3,10 @@ import WalletCore
 
 /// The Solana native stake program.
 enum StakeProgram {
-    static let programId = "Stake11111111111111111111111111111111"
+    /// The canonical native program address: base58 of its 32-byte id. An
+    /// earlier revision carried a truncated 37-character literal, which the
+    /// byte-exact instruction tests exposed.
+    static let programId = "Stake11111111111111111111111111111111111111"
 }
 
 extension DevnetRPC: StakeAccountFetching {

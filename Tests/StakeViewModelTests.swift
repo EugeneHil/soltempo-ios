@@ -12,6 +12,22 @@ private let stakeAccount = WalletAddress(Base58.encode(Data(stakeBytes)))
 private let voteAccount = WalletAddress(Base58.encode(Data(voteBytes)))
 private let blockhash = "52Y2w7NXvFk4zUsVGXaq3ai8xBVNV8FX7aME2Vpz2tH"
 
+/// Serialized initialized account data with the test wallet as both
+/// authorities (independent local builder).
+private func initializedAccountData() -> Data {
+    func leU32(_ value: UInt32) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+    func leU64(_ value: UInt64) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+    func leI64(_ value: Int64) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+    var data = leU32(1)
+    data.append(leU64(2_282_880))
+    data.append(leI64(0))
+    data.append(leU64(0))
+    data.append(contentsOf: [UInt8](repeating: 0, count: 32))
+    data.append(contentsOf: walletBytes)
+    data.append(contentsOf: walletBytes)
+    return data
+}
+
 /// Programmable stake fetching double: serves prepared accounts or failures.
 private final class FakeStakeFetching: StakeAccountFetching, @unchecked Sendable {
     private struct State {
@@ -77,7 +93,7 @@ struct StakeViewModelTests {
     private func initializedAccount(balance: UInt64) -> RawStakeAccount {
         RawStakeAccount(
             address: stakeAccount,
-            data: StakeFixture.initialized(rentExemptReserve: 2_282_880),
+            data: initializedAccountData(),
             observedSlot: nil,
             lamports: balance
         )

@@ -24,7 +24,7 @@ private let stakeProgramBytes: [UInt8] = [
     85, 127, 83, 92, 138, 120, 114, 43, 104, 164, 157, 192, 0, 0, 0, 0,
 ]
 private let systemProgramBytes = [UInt8](repeating: 0, count: 32)
-private let stakeProgramAddress = WalletAddress("Stake11111111111111111111111111111111")
+private let stakeProgramAddress = WalletAddress("Stake11111111111111111111111111111111111111")
 private let systemProgramAddress = WalletAddress("11111111111111111111111111111111")
 
 /// Valid base58 blockhashes (32 bytes) for message assembly.
@@ -70,6 +70,19 @@ private func expectedInitializeData(staker: [UInt8], withdrawer: [UInt8]) -> Dat
 
 private func role(_ address: WalletAddress, writable: Bool, signer: Bool) -> StakeInstructionAccount {
     StakeInstructionAccount(address: address, writable: writable, signer: signer)
+}
+
+/// Serialized initialized stake account data with the test wallet as both
+/// authorities (independent local builder).
+private func initializedAccountData() -> Data {
+    var data = leU32(1)
+    data.append(leU64(2_282_880)) // rent-exempt reserve
+    data.append(leI64(0)) // lockup timestamp
+    data.append(leU64(0)) // lockup epoch
+    data.append(contentsOf: [UInt8](repeating: 0, count: 32)) // custodian
+    data.append(contentsOf: walletBytes) // staker
+    data.append(contentsOf: walletBytes) // withdrawer
+    return data
 }
 
 /// An initialized or delegated position with an explicit account balance.
@@ -420,7 +433,7 @@ struct StakeUnwindTests {
 
         let observed = try #require(try StakeAccountDecoder.decode(
             address: transientAddress,
-            data: StakeFixture.initialized(rentExemptReserve: 2_282_880),
+            data: initializedAccountData(),
             observedEpoch: 10,
             observedSlot: nil,
             lamports: 2_500_000_000
