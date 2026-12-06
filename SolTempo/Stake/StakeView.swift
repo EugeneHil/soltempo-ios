@@ -108,15 +108,23 @@ struct StakeView: View {
     private func actionRow(_ row: StakeActionAvailability, position: StakePosition) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             if row.available {
-                Button(row.kind == .delegate ? "Delegate…" : row.kind.rawValue.capitalized) {
+                Button(row.kind == .delegate ? "Delegate…" : Self.actionLabel(row.kind)) {
                     Task { await review(position: position, action: row.kind) }
                 }
                 .buttonStyle(.bordered)
             } else {
-                Text("\(row.kind.rawValue.capitalized) unavailable: \(row.unavailableReason ?? "")")
+                Text("\(Self.actionLabel(row.kind)) unavailable: \(row.unavailableReason ?? "")")
                     .font(DesignTokens.captionFont)
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    private static func actionLabel(_ kind: StakeActionKind) -> String {
+        switch kind {
+        case .delegate: "Delegate"
+        case .deactivate: "Deactivate"
+        case .withdraw: "Withdraw"
         }
     }
 
