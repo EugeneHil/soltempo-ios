@@ -17,6 +17,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Run the offline recovery verifier
+        shell: bash
+        run: node scripts/verify-recovery-vector.mjs
       - name: Run XCTest on an available iPhone
         shell: bash
         run: |
@@ -42,7 +45,29 @@ jobs:
           fi
           echo "Running XCTest on $runtime ($device_id)"
           xcodebuild test "${project[@]}" -destination "id=$device_id" \
-            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/SolTempo.xcresult"
+            -parallel-testing-enabled NO -enableCodeCoverage YES \
+            -resultBundlePath "$RUNNER_TEMP/SolTempo.xcresult"
           xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/SolTempo.xcresult" |
             jq -e 'any(.. | objects; .nodeType == "Test Case" and .result == "Passed"
               and .nodeIdentifier == "RecoveryFixtureTests/testRecoveryFixtureIsReadableOnlyFromTestBundle()")'
+      - name: Gate the weighted Swift-logic coverage at 80 percent
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun xccov view --report --json "$RUNNER_TEMP/SolTempo.xcresult" > "$RUNNER_TEMP/coverage.json"
+          bash scripts/check-coverage.sh "$RUNNER_TEMP/coverage.json" 80
+      - name: Verify the gate on synthetic reports
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/coverage-79.json" <<'JSON'
+          {"targets":[{"name":"SolTempo.app","files":[{"name":"Logic.swift","executableLines":100,"coveredLines":79,"lineCoverage":0.79}]}]}
+          JSON
+          cat > "$RUNNER_TEMP/coverage-80.json" <<'JSON'
+          {"targets":[{"name":"SolTempo.app","files":[{"name":"Logic.swift","executableLines":100,"coveredLines":80,"lineCoverage":0.8}]}]}
+          JSON
+          if bash scripts/check-coverage.sh "$RUNNER_TEMP/coverage-79.json" 80; then
+            echo "The gate wrongly accepted a synthetic 79% report" >&2
+            exit 1
+          fi
+          bash scripts/check-coverage.sh "$RUNNER_TEMP/coverage-80.json" 80
