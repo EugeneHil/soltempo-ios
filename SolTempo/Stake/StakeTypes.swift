@@ -30,7 +30,8 @@ struct StakeLockup: Sendable, Equatable, Codable {
 }
 
 /// One stake account observed at an epoch. Only public metadata: the
-/// authorities, the reserve, the delegation and the observation coordinates.
+/// authorities, the reserve, the observed balance, the delegation and the
+/// observation coordinates.
 struct StakePosition: Sendable, Equatable, Codable {
     let address: WalletAddress
     let staker: WalletAddress
@@ -38,6 +39,9 @@ struct StakePosition: Sendable, Equatable, Codable {
     /// nil when no lockup is configured on the account.
     let lockup: StakeLockup?
     let rentExemptReserveLamports: UInt64
+    /// The account's lamport balance at the observation. Balances power the
+    /// stakeable and withdrawal amounts.
+    let balanceLamports: UInt64
     /// nil while the account is initialized but never delegated.
     let delegation: StakeDelegation?
     /// The epoch the observation was taken at; observations are only compared
@@ -45,6 +49,28 @@ struct StakePosition: Sendable, Equatable, Codable {
     let observedEpoch: UInt64
     /// The slot of the observation when the source reports one.
     let observedSlot: UInt64?
+
+    init(
+        address: WalletAddress,
+        staker: WalletAddress,
+        withdrawer: WalletAddress,
+        lockup: StakeLockup?,
+        rentExemptReserveLamports: UInt64,
+        balanceLamports: UInt64 = 0,
+        delegation: StakeDelegation?,
+        observedEpoch: UInt64,
+        observedSlot: UInt64?
+    ) {
+        self.address = address
+        self.staker = staker
+        self.withdrawer = withdrawer
+        self.lockup = lockup
+        self.rentExemptReserveLamports = rentExemptReserveLamports
+        self.balanceLamports = balanceLamports
+        self.delegation = delegation
+        self.observedEpoch = observedEpoch
+        self.observedSlot = observedSlot
+    }
 
     /// The warm-up state of the delegation at the observed epoch.
     var activation: StakeActivation {

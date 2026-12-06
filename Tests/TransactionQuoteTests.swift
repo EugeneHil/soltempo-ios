@@ -210,7 +210,7 @@ struct TransactionQuoteTests {
         #expect(quote.balanceLamports == defaultBalanceLamports)
         #expect(quote.recentBlockhash == defaultBlockhash)
         #expect(quote.lastValidBlockHeight == defaultLastValidBlockHeight)
-        #expect(quote.messageData == StakeMessageAssembler.assemble(intent: intent, recentBlockhash: defaultBlockhash))
+        #expect(quote.messageData == ((try? StakeMessageAssembler.assemble(intent: intent, recentBlockhash: defaultBlockhash)) ?? Data()))
         #expect(!quote.messageData.isEmpty)
         #expect(rpc.pricedMessages == [quote.messageData])
         #expect(!quote.isExpired(atHeight: quote.lastValidBlockHeight - 1))

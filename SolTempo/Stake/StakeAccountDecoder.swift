@@ -25,12 +25,14 @@ enum StakeAccountDecoder {
     private static let metaSize = 120
 
     /// Decodes one account observed at `observedEpoch`, or nil when the
-    /// account is uninitialized.
+    /// account is uninitialized. `lamports` is the account's observed
+    /// balance, which the serialized state itself does not carry.
     static func decode(
         address: WalletAddress,
         data: Data,
         observedEpoch: UInt64,
-        observedSlot: UInt64?
+        observedSlot: UInt64?,
+        lamports: UInt64 = 0
     ) throws -> StakePosition? {
         let bytes = [UInt8](data)
         guard bytes.count >= 4 else { throw StakeDecodeError.tooShort(bytes.count) }
@@ -88,6 +90,7 @@ enum StakeAccountDecoder {
             withdrawer: withdrawer,
             lockup: lockup,
             rentExemptReserveLamports: rentExemptReserve,
+            balanceLamports: lamports,
             delegation: delegation,
             observedEpoch: observedEpoch,
             observedSlot: observedSlot

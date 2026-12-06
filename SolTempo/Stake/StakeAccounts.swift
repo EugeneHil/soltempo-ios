@@ -5,13 +5,16 @@ import WalletCore
 struct RawStakeAccount: Sendable, Equatable {
     let address: WalletAddress
     let data: Data
+    /// The account's lamport balance at the observation.
+    let lamports: UInt64
     /// The slot of the observation when the source reports one.
     let observedSlot: UInt64?
 
-    init(address: WalletAddress, data: Data, observedSlot: UInt64? = nil) {
+    init(address: WalletAddress, data: Data, observedSlot: UInt64? = nil, lamports: UInt64 = 0) {
         self.address = address
         self.data = data
         self.observedSlot = observedSlot
+        self.lamports = lamports
     }
 }
 
@@ -45,7 +48,8 @@ struct StakeAccounts {
                 address: raw.address,
                 data: raw.data,
                 observedEpoch: epoch,
-                observedSlot: raw.observedSlot
+                observedSlot: raw.observedSlot,
+                lamports: raw.lamports
             )
         }
     }

@@ -6,26 +6,65 @@ import WalletCore
 struct TransactionIntent: Sendable, Equatable, Hashable, Codable {
     /// Native staking operations the v1 app supports.
     enum Action: String, Sendable, Equatable, Codable, CaseIterable {
+        /// Fund and initialize a new stake account from the wallet.
+        case createStake = "Create stake account"
         case delegateStake = "Delegate stake"
         case deactivateStake = "Deactivate stake"
         case withdrawStake = "Withdraw stake"
     }
 
     let action: Action
-    /// The reviewed amount in integer lamports.
+    /// The reviewed amount in integer lamports: the funding for a create, the
+    /// stakeable balance for a delegation, the staked amount for a
+    /// deactivation and the whole account balance for a withdrawal.
     let amountLamports: UInt64
-    /// The wallet paying and signing the operation.
+    /// The wallet paying and signing the operation (payer, staker or
+    /// withdrawer).
     let source: WalletAddress
-    /// The receiving account: the owner's wallet for withdrawals, the stake
-    /// account's validator-facing side for delegation.
+    /// The reviewed target: the new stake account address for a create, the
+    /// stake account for a delegation or deactivation, and the owner's own
+    /// wallet for a withdrawal.
     let destination: WalletAddress
+    /// The stake account when it is distinct from `destination` — set for
+    /// withdrawals, where the destination is the receiving wallet.
+    let stakeAccount: WalletAddress?
+    /// The vote account receiving the delegation.
+    let voteAccount: WalletAddress?
 
-    /// Builds the intent, parsing the decimal SOL amount exactly.
-    init(action: Action, amountSOL: String, source: WalletAddress, destination: WalletAddress) throws {
+    /// Builds the intent from an exact lamport amount.
+    init(
+        action: Action,
+        amountLamports: UInt64,
+        source: WalletAddress,
+        destination: WalletAddress,
+        stakeAccount: WalletAddress? = nil,
+        voteAccount: WalletAddress? = nil
+    ) {
         self.action = action
-        self.amountLamports = try lamports(fromSOL: amountSOL)
+        self.amountLamports = amountLamports
         self.source = source
         self.destination = destination
+        self.stakeAccount = stakeAccount
+        self.voteAccount = voteAccount
+    }
+
+    /// Builds the intent, parsing the decimal SOL amount exactly.
+    init(
+        action: Action,
+        amountSOL: String,
+        source: WalletAddress,
+        destination: WalletAddress,
+        stakeAccount: WalletAddress? = nil,
+        voteAccount: WalletAddress? = nil
+    ) throws {
+        self.init(
+            action: action,
+            amountLamports: try lamports(fromSOL: amountSOL),
+            source: source,
+            destination: destination,
+            stakeAccount: stakeAccount,
+            voteAccount: voteAccount
+        )
     }
 }
 

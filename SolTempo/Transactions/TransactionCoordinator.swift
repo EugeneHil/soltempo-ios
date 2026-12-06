@@ -95,7 +95,9 @@ actor TransactionCoordinator {
     /// Approves the reviewed quote: sign locally, journal atomically, then
     /// send. A journaled record for the same intent blocks approval until
     /// reconciliation decides its outcome; the original receipt stays open.
-    func approve(_ quote: TransactionQuote) async throws -> Receipt {
+    /// Create intents also carry the staged transient signer that generated
+    /// the new stake account address.
+    func approve(_ quote: TransactionQuote, transientSigner: SigningKey? = nil) async throws -> Receipt {
         let intent = quote.intent
         if inFlight.contains(intent) {
             throw ApprovalError.blockedByUnresolvedIntent

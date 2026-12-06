@@ -175,7 +175,7 @@ struct TransactionFlowModelTests {
             balanceLamports: defaultBalanceLamports,
             recentBlockhash: blockhash,
             lastValidBlockHeight: defaultLastValidBlockHeight,
-            messageData: StakeMessageAssembler.assemble(intent: intent, recentBlockhash: blockhash)
+            messageData: (try? StakeMessageAssembler.assemble(intent: intent, recentBlockhash: blockhash)) ?? Data()
         )
     }
 
@@ -262,7 +262,7 @@ struct TransactionFlowModelTests {
         #expect(draft.intent == intent)
         #expect(draft.feeLamports == defaultFeeLamports)
         #expect(draft.recentBlockhash == defaultBlockhash)
-        #expect(draft.messageData == StakeMessageAssembler.assemble(intent: intent, recentBlockhash: defaultBlockhash))
+        #expect(draft.messageData == ((try? StakeMessageAssembler.assemble(intent: intent, recentBlockhash: defaultBlockhash)) ?? Data()))
         #expect(model.errorMessage == nil)
     }
 

@@ -31,6 +31,8 @@ enum QuoteError: Error, Equatable {
     case clusterMismatch(observed: String)
     /// The endpoint cannot price the exact message.
     case feeUnavailable
+    /// The intent does not name every account its operation needs.
+    case incompleteIntent(String)
     /// The amount plus fee exceeds the observed balance.
     case insufficientFunds(needed: UInt64, available: UInt64)
     /// Simulation rejected the message.
@@ -40,12 +42,13 @@ enum QuoteError: Error, Equatable {
     case rpcFailed(String)
 }
 
-/// Assembles the message bytes a quote binds to. The payload format is an
-/// explicit stand-in until the native stake task replaces it with real
-/// instruction serialization; the properties that matter while quoting are
-/// determinism and one-to-one binding to one intent and one blockhash.
+/// Assembles the message bytes a quote binds to. Skeleton: the stand-in
+/// payload stays deterministic until the native instruction slice replaces
+/// it with real Solana message serialization.
 enum StakeMessageAssembler {
-    static func assemble(intent: TransactionIntent, recentBlockhash: String) -> Data {
+    /// Assembles the message for one complete intent and one blockhash.
+    /// Incomplete intents are rejected before any bytes are produced.
+    static func assemble(intent: TransactionIntent, recentBlockhash: String) throws -> Data {
         let fields = [
             "soltempo-v1",
             intent.action.rawValue,
@@ -85,7 +88,7 @@ actor TransactionQuoter {
         }
         let balance = try await rpc.balance(of: intent.source)
         let blockhash = try await rpc.latestBlockhash()
-        let message = StakeMessageAssembler.assemble(intent: intent, recentBlockhash: blockhash.blockhash)
+        let message = try StakeMessageAssembler.assemble(intent: intent, recentBlockhash: blockhash.blockhash)
         guard let fee = try await rpc.feeForMessage(message) else {
             throw QuoteError.feeUnavailable
         }

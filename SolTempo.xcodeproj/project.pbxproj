@@ -41,6 +41,10 @@
 		01000000000000000000001E /* StakeAccountsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000020 /* StakeAccountsTests.swift */; };
 		01000000000000000000001F /* DevnetStakeFetchingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000021 /* DevnetStakeFetchingTests.swift */; };
 		010000000000000000000020 /* MockURLProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000022 /* MockURLProtocol.swift */; };
+		010000000000000000000021 /* StakeInstructions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000023 /* StakeInstructions.swift */; };
+		010000000000000000000022 /* StakeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000024 /* StakeViewModel.swift */; };
+		010000000000000000000023 /* StakeInstructionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000025 /* StakeInstructionTests.swift */; };
+		010000000000000000000024 /* StakeViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000026 /* StakeViewModelTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -89,6 +93,10 @@
 		020000000000000000000020 /* StakeAccountsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakeAccountsTests.swift; sourceTree = "<group>"; };
 		020000000000000000000021 /* DevnetStakeFetchingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevnetStakeFetchingTests.swift; sourceTree = "<group>"; };
 		020000000000000000000022 /* MockURLProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockURLProtocol.swift; sourceTree = "<group>"; };
+		020000000000000000000023 /* StakeInstructions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakeInstructions.swift; sourceTree = "<group>"; };
+		020000000000000000000024 /* StakeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakeViewModel.swift; sourceTree = "<group>"; };
+		020000000000000000000025 /* StakeInstructionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakeInstructionTests.swift; sourceTree = "<group>"; };
+		020000000000000000000026 /* StakeViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakeViewModelTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -127,6 +135,8 @@
 				02000000000000000000001B /* StakeAccountDecoder.swift */,
 				02000000000000000000001C /* StakeAccounts.swift */,
 				02000000000000000000001D /* DevnetStakeFetching.swift */,
+				020000000000000000000023 /* StakeInstructions.swift */,
+				020000000000000000000024 /* StakeViewModel.swift */,
 			);
 			path = Stake;
 			sourceTree = "<group>";
@@ -183,6 +193,8 @@
 				02000000000000000000001F /* StakeAccountDecoderTests.swift */,
 				020000000000000000000020 /* StakeAccountsTests.swift */,
 				020000000000000000000021 /* DevnetStakeFetchingTests.swift */,
+				020000000000000000000025 /* StakeInstructionTests.swift */,
+				020000000000000000000026 /* StakeViewModelTests.swift */,
 				020000000000000000000022 /* MockURLProtocol.swift */,
 				040000000000000000000004 /* Fixtures */,
 			);
@@ -300,6 +312,8 @@
 				010000000000000000000019 /* StakeAccountDecoder.swift in Sources */,
 				01000000000000000000001A /* StakeAccounts.swift in Sources */,
 				01000000000000000000001B /* DevnetStakeFetching.swift in Sources */,
+				010000000000000000000021 /* StakeInstructions.swift in Sources */,
+				010000000000000000000022 /* StakeViewModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -319,6 +333,8 @@
 				01000000000000000000001D /* StakeAccountDecoderTests.swift in Sources */,
 				01000000000000000000001E /* StakeAccountsTests.swift in Sources */,
 				01000000000000000000001F /* DevnetStakeFetchingTests.swift in Sources */,
+				010000000000000000000023 /* StakeInstructionTests.swift in Sources */,
+				010000000000000000000024 /* StakeViewModelTests.swift in Sources */,
 				010000000000000000000020 /* MockURLProtocol.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

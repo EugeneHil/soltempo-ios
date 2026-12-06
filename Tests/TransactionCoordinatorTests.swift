@@ -173,7 +173,7 @@ struct TransactionCoordinatorTests {
             balanceLamports: defaultBalanceLamports,
             recentBlockhash: blockhash,
             lastValidBlockHeight: defaultLastValidBlockHeight,
-            messageData: StakeMessageAssembler.assemble(intent: intent, recentBlockhash: blockhash)
+            messageData: (try? StakeMessageAssembler.assemble(intent: intent, recentBlockhash: blockhash)) ?? Data()
         )
     }
 
