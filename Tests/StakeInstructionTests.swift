@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import WalletCore
+import os
 @testable import SolTempo
 
 // MARK: - Independent public fixtures
@@ -356,25 +357,25 @@ struct StakeUnwindTests {
     }
 
     private final class MemoryJournal: PendingTransactionStore, @unchecked Sendable {
-        private let records: OSAllocatedUnfairLock<[PendingTransactionRecord]> = OSAllocatedUnfairLock(initialState: [])
+        private let journal: OSAllocatedUnfairLock<[PendingTransactionRecord]> = OSAllocatedUnfairLock(initialState: [])
 
         func save(_ record: PendingTransactionRecord) throws {
-            records.withLock {
+            journal.withLock {
                 $0.removeAll { $0.intent == record.intent }
                 $0.append(record)
             }
         }
 
         func records() throws -> [PendingTransactionRecord] {
-            records.withLock { $0 }
+            journal.withLock { $0 }
         }
 
         func remove(_ record: PendingTransactionRecord) throws {
-            records.withLock { $0.removeAll { $0 == record } }
+            journal.withLock { $0.removeAll { $0 == record } }
         }
 
         func record(for intent: TransactionIntent) throws -> PendingTransactionRecord? {
-            records.withLock { $0.first { $0.intent == intent } }
+            journal.withLock { $0.first { $0.intent == intent } }
         }
     }
 

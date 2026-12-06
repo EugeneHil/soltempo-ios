@@ -83,15 +83,6 @@ struct StakeViewModelTests {
         )
     }
 
-    private func delegatedAccount(balance: UInt64) -> RawStakeAccount {
-        RawStakeAccount(
-            address: stakeAccount,
-            data: StakeFixture.delegated(stakeLamports: 3_000_000_000, activationEpoch: 1),
-            observedSlot: nil,
-            lamports: balance
-        )
-    }
-
     @Test("Refresh lists positions and policy rows at the observed epoch")
     func refreshListsPositionsAndPolicyRows() async {
         let fetching = FakeStakeFetching()
@@ -187,24 +178,24 @@ private final class FakeReviewSender: TransactionSending, @unchecked Sendable {
 
 /// Local journal double.
 private final class MemoryJournal: PendingTransactionStore, @unchecked Sendable {
-    private let records: OSAllocatedUnfairLock<[PendingTransactionRecord]> = OSAllocatedUnfairLock(initialState: [])
+    private let journal: OSAllocatedUnfairLock<[PendingTransactionRecord]> = OSAllocatedUnfairLock(initialState: [])
 
     func save(_ record: PendingTransactionRecord) throws {
-        records.withLock {
+        journal.withLock {
             $0.removeAll { $0.intent == record.intent }
             $0.append(record)
         }
     }
 
     func records() throws -> [PendingTransactionRecord] {
-        records.withLock { $0 }
+        journal.withLock { $0 }
     }
 
     func remove(_ record: PendingTransactionRecord) throws {
-        records.withLock { $0.removeAll { $0 == record } }
+        journal.withLock { $0.removeAll { $0 == record } }
     }
 
     func record(for intent: TransactionIntent) throws -> PendingTransactionRecord? {
-        records.withLock { $0.first { $0.intent == intent } }
+        journal.withLock { $0.first { $0.intent == intent } }
     }
 }
