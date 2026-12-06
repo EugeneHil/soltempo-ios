@@ -21,7 +21,12 @@ struct SolTempoApp: App {
         WindowGroup {
             Group {
                 if case .active(let address) = walletModel.phase {
-                    QuoteView(flow: flowModel, walletAddress: address)
+                    TabView {
+                        NavigationStack { StakeView(flow: flowModel, walletAddress: address) }
+                            .tabItem { Label("Stake", systemImage: "building.columns") }
+                        NavigationStack { QuoteView(flow: flowModel, walletAddress: address) }
+                            .tabItem { Label("Compose", systemImage: "square.and.pencil") }
+                    }
                 } else {
                     WalletView(model: walletModel)
                 }

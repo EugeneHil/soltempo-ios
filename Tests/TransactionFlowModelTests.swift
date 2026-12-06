@@ -8,7 +8,8 @@ private let sourceAddress = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
 private let destinationAddress = "Gr8Zs6CuR8trZ5eD8innhZKBU4p5DToXicfu2tPRsJXZ"
 private let defaultFeeLamports: UInt64 = 5_000
 private let defaultBalanceLamports: UInt64 = 5_000_000_000
-private let defaultBlockhash = "FlowBlockhash111111111111111111111111111111"
+/// Valid 32-byte base58 blockhash; the real message layout binds its bytes.
+private let defaultBlockhash = "8wqBEaP8DYyD5jNvZrW7vMUP7Ph3Yp55XF1HQYRjNCz"
 private let defaultLastValidBlockHeight: UInt64 = 1_000
 
 private final class FlowCountingWallet: WalletSigning, @unchecked Sendable {
@@ -164,7 +165,8 @@ struct TransactionFlowModelTests {
             action: action,
             amountSOL: "2",
             source: WalletAddress(sourceAddress),
-            destination: WalletAddress(destinationAddress)
+            destination: WalletAddress(destinationAddress),
+            voteAccount: WalletAddress(destinationAddress)
         )
     }
 
@@ -175,7 +177,7 @@ struct TransactionFlowModelTests {
             balanceLamports: defaultBalanceLamports,
             recentBlockhash: blockhash,
             lastValidBlockHeight: defaultLastValidBlockHeight,
-            messageData: StakeMessageAssembler.assemble(intent: intent, recentBlockhash: blockhash)
+            messageData: (try? StakeMessageAssembler.assemble(intent: intent, recentBlockhash: blockhash)) ?? Data()
         )
     }
 
@@ -212,7 +214,7 @@ struct TransactionFlowModelTests {
         let intent = try makeIntent()
         await model.approve(makeQuote(intent: intent))
 
-        await model.approve(makeQuote(intent: intent, blockhash: "RefreshedBlockhash"))
+        await model.approve(makeQuote(intent: intent, blockhash: "Cs8KY3PiWrCMAytMsBRQo8EdGbticVtdvufLnb2UhXh"))
 
         #expect(model.errorMessage != nil)
         #expect(try store.records().count == 1)
@@ -262,7 +264,7 @@ struct TransactionFlowModelTests {
         #expect(draft.intent == intent)
         #expect(draft.feeLamports == defaultFeeLamports)
         #expect(draft.recentBlockhash == defaultBlockhash)
-        #expect(draft.messageData == StakeMessageAssembler.assemble(intent: intent, recentBlockhash: defaultBlockhash))
+        #expect(draft.messageData == ((try? StakeMessageAssembler.assemble(intent: intent, recentBlockhash: defaultBlockhash)) ?? Data()))
         #expect(model.errorMessage == nil)
     }
 

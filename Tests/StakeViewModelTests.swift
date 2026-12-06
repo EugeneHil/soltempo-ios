@@ -1,0 +1,217 @@
+import Foundation
+import Testing
+import WalletCore
+import os
+@testable import SolTempo
+
+private let walletBytes: [UInt8] = (0..<32).map { $0 }
+private let stakeBytes: [UInt8] = (32..<64).map { $0 }
+private let voteBytes: [UInt8] = (64..<96).map { $0 }
+private let wallet = WalletAddress(Base58.encode(Data(walletBytes)))
+private let stakeAccount = WalletAddress(Base58.encode(Data(stakeBytes)))
+private let voteAccount = WalletAddress(Base58.encode(Data(voteBytes)))
+private let blockhash = "52Y2w7NXvFk4zUsVGXaq3ai8xBVNV8FX7aME2Vpz2tH"
+
+/// Serialized initialized account data with the test wallet as both
+/// authorities (independent local builder).
+private func initializedAccountData() -> Data {
+    func leU32(_ value: UInt32) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+    func leU64(_ value: UInt64) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+    func leI64(_ value: Int64) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+    var data = leU32(1)
+    data.append(leU64(2_282_880))
+    data.append(leI64(0))
+    data.append(leU64(0))
+    data.append(contentsOf: [UInt8](repeating: 0, count: 32))
+    data.append(contentsOf: walletBytes)
+    data.append(contentsOf: walletBytes)
+    return data
+}
+
+/// Programmable stake fetching double: serves prepared accounts or failures.
+private final class FakeStakeFetching: StakeAccountFetching, @unchecked Sendable {
+    private struct State {
+        var epoch: UInt64 = 10
+        var accounts: [RawStakeAccount] = []
+        var failure: Error?
+    }
+
+    enum SimulatedError: Error { case fetchFailed }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    func setEpoch(_ value: UInt64) {
+        state.withLock { $0.epoch = value }
+    }
+
+    func setAccounts(_ value: [RawStakeAccount]) {
+        state.withLock { $0.accounts = value }
+    }
+
+    func setFailure(_ value: Error?) {
+        state.withLock { $0.failure = value }
+    }
+
+    func currentEpoch() async throws -> UInt64 {
+        try state.withLock { slot in
+            if let failure = slot.failure { throw failure }
+            return slot.epoch
+        }
+    }
+
+    func stakeAccounts(withdraw authority: WalletAddress) async throws -> [RawStakeAccount] {
+        try state.withLock { slot in
+            if let failure = slot.failure { throw failure }
+            return slot.accounts
+        }
+    }
+}
+
+/// Programmable RPC double for the review flow.
+private final class FakeReviewRPC: DevnetRPCSending, @unchecked Sendable {
+    func genesisHash() async throws -> String { DevnetRPC.devnetGenesisHash }
+    func balance(of address: WalletAddress) async throws -> UInt64 { 5_000_000_000 }
+    func latestBlockhash() async throws -> (blockhash: String, lastValidBlockHeight: UInt64) { (blockhash, 1_000) }
+    func feeForMessage(_ message: Data) async throws -> UInt64? { 5_000 }
+    func simulate(_ message: Data) async throws -> SimulatedTransaction {
+        SimulatedTransaction(failed: false, errorMessage: nil)
+    }
+    func currentBlockHeight() async throws -> UInt64 { 900 }
+}
+
+private final class NoSigningWallet: WalletSigning, @unchecked Sendable {
+    func sign(_ message: ApprovedMessage) async throws -> Signature {
+        Signature(bytes: Data([0x5A]))
+    }
+
+    func activeAddress() async throws -> WalletAddress? { wallet }
+}
+
+@Suite("Stake screen view model")
+@MainActor
+struct StakeViewModelTests {
+    private func initializedAccount(balance: UInt64) -> RawStakeAccount {
+        RawStakeAccount(
+            address: stakeAccount,
+            data: initializedAccountData(),
+            observedSlot: nil,
+            lamports: balance
+        )
+    }
+
+    @Test("Refresh lists positions and policy rows at the observed epoch")
+    func refreshListsPositionsAndPolicyRows() async {
+        let fetching = FakeStakeFetching()
+        let balance: UInt64 = 2_282_880 + 3_000_000_000
+        fetching.setAccounts([initializedAccount(balance: balance)])
+        let model = StakeViewModel(accounts: StakeAccounts(fetcher: fetching), walletAddress: wallet)
+
+        await model.refresh()
+
+        #expect(model.loadError == nil)
+        #expect(model.observedEpoch == 10)
+        #expect(model.positions.count == 1)
+        #expect(model.positions.first?.address == stakeAccount)
+        #expect(model.positions.first?.balanceLamports == balance)
+        #expect(model.actions.count == 3)
+        let delegateRow = model.actions.first { $0.kind == .delegate }
+        #expect(delegateRow?.available == true)
+        let withdrawRow = model.actions.first { $0.kind == .withdraw }
+        #expect(withdrawRow?.available == true)
+    }
+
+    @Test("A failed listing surfaces the error and keeps the previous positions")
+    func failedListingKeepsPositionsAndSurfacesTheError() async {
+        let fetching = FakeStakeFetching()
+        fetching.setAccounts([initializedAccount(balance: 2_282_880)])
+        let model = StakeViewModel(accounts: StakeAccounts(fetcher: fetching), walletAddress: wallet)
+        await model.refresh()
+        #expect(model.positions.count == 1)
+
+        fetching.setFailure(FakeStakeFetching.SimulatedError.fetchFailed)
+        await model.refresh()
+
+        #expect(model.loadError != nil)
+        #expect(model.positions.count == 1)
+    }
+
+    @Test("Position intents route through the review flow with the staked balance")
+    func positionIntentsRouteThroughTheReviewFlow() async throws {
+        let fetching = FakeStakeFetching()
+        let balance: UInt64 = 2_282_880 + 3_000_000_000
+        fetching.setAccounts([initializedAccount(balance: balance)])
+        let model = StakeViewModel(accounts: StakeAccounts(fetcher: fetching), walletAddress: wallet)
+        await model.refresh()
+        let position = try #require(model.positions.first)
+
+        let intent = try model.intent(for: .delegate, position: position, voter: voteAccount)
+        #expect(intent.action == .delegateStake)
+        #expect(intent.amountLamports == 3_000_000_000)
+        #expect(intent.source == wallet)
+        #expect(intent.destination == stakeAccount)
+        #expect(intent.voteAccount == voteAccount)
+
+        // The intent reviews into a draft quote on the shared flow model.
+        let flow = TransactionFlowModel(
+            quoter: TransactionQuoter(rpc: FakeReviewRPC(), wallet: NoSigningWallet()),
+            coordinator: TransactionCoordinator(
+                sender: FakeReviewSender(),
+                wallet: NoSigningWallet(),
+                store: MemoryJournal()
+            )
+        )
+        await flow.review(intent)
+        #expect(flow.draftQuote != nil)
+        #expect(flow.errorMessage == nil)
+    }
+
+    @Test("Create intents validate funding and stage the transient signer")
+    func createIntentsStageTheTransientSigner() throws {
+        let fetching = FakeStakeFetching()
+        let model = StakeViewModel(accounts: StakeAccounts(fetcher: fetching), walletAddress: wallet)
+
+        #expect(throws: StakeIntentError.insufficientRentReserve(needed: 2_282_880, offered: 1_000_000)) {
+            try model.createIntent(fundingSOL: "0.001")
+        }
+
+        let intent = try model.createIntent(fundingSOL: "2")
+        #expect(intent.action == .createStake)
+        #expect(intent.amountLamports == 2_000_000_000)
+        #expect(intent.source == wallet)
+        let staged = try #require(model.consumeCreateSigner())
+        #expect(staged.address == intent.destination)
+        #expect(model.consumeCreateSigner() == nil)
+    }
+}
+
+/// Local sending double (file-private doubles are not visible to sibling files).
+private final class FakeReviewSender: TransactionSending, @unchecked Sendable {
+    func send(_ message: Data) async throws {}
+    func status(of signature: Signature) async throws -> SignatureStatus { .notFound }
+    func historyCoverage(for signature: Signature) async throws -> HistoryCoverage { .covered }
+    func currentBlockHeight() async throws -> UInt64 { 900 }
+}
+
+/// Local journal double.
+private final class MemoryJournal: PendingTransactionStore, @unchecked Sendable {
+    private let journal: OSAllocatedUnfairLock<[PendingTransactionRecord]> = OSAllocatedUnfairLock(initialState: [])
+
+    func save(_ record: PendingTransactionRecord) throws {
+        journal.withLock {
+            $0.removeAll { $0.intent == record.intent }
+            $0.append(record)
+        }
+    }
+
+    func records() throws -> [PendingTransactionRecord] {
+        journal.withLock { $0 }
+    }
+
+    func remove(_ record: PendingTransactionRecord) throws {
+        journal.withLock { $0.removeAll { $0 == record } }
+    }
+
+    func record(for intent: TransactionIntent) throws -> PendingTransactionRecord? {
+        journal.withLock { $0.first { $0.intent == intent } }
+    }
+}

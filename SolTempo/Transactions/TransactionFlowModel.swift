@@ -54,20 +54,23 @@ final class TransactionFlowModel {
 
     /// Approves the quote under review. Approving a quote that is no longer
     /// the current draft — the operation was edited — is rejected; the review
-    /// must be repeated for the edited operation.
-    func approve(_ quote: TransactionQuote) async {
+    /// must be repeated for the edited operation. Create intents pass the
+    /// staged transient signer that generated the new stake account address.
+    func approve(_ quote: TransactionQuote, transientSigner: SigningKey? = nil) async {
         errorMessage = nil
         if let draft = draftQuote, quote != draft {
             errorMessage = "The reviewed operation changed. Review it again before approving."
             return
         }
         do {
-            receipt = try await coordinator.approve(quote)
+            receipt = try await coordinator.approve(quote, transientSigner: transientSigner)
         } catch {
             if case ApprovalError.blockedByUnresolvedIntent = error {
                 errorMessage = "This operation is already awaiting its outcome; its original receipt stays open."
             } else if case ApprovalError.journalWriteFailed = error {
                 errorMessage = "Could not journal the submission. Nothing was sent; your wallet is unchanged."
+            } else if case ApprovalError.missingTransientSigner = error {
+                errorMessage = "The staged signer for this creation is missing or no longer matches its account address."
             } else {
                 errorMessage = "Approval failed: \(error)"
             }
@@ -83,6 +86,8 @@ final class TransactionFlowModel {
             "The endpoint does not serve Devnet (genesis \(observed)). Approval is disabled."
         case .feeUnavailable:
             "The network could not price this operation. Approval is disabled."
+        case .incompleteIntent(let reason):
+            "This operation is incomplete: \(reason)"
         case .insufficientFunds(let needed, let available):
             "Insufficient funds: the operation needs \(needed) lamports plus fee; the wallet holds \(available)."
         case .simulationFailed(let reason):

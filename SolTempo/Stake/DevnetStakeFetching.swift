@@ -3,7 +3,10 @@ import WalletCore
 
 /// The Solana native stake program.
 enum StakeProgram {
-    static let programId = "Stake11111111111111111111111111111111"
+    /// The canonical native program address: base58 of its 32-byte id. An
+    /// earlier revision carried a truncated 37-character literal, which the
+    /// byte-exact instruction tests exposed.
+    static let programId = "Stake11111111111111111111111111111111111111"
 }
 
 extension DevnetRPC: StakeAccountFetching {
@@ -41,7 +44,8 @@ extension DevnetRPC: StakeAccountFetching {
                   let data = Data(base64Encoded: encoded) else {
                 throw DevnetRPCError.malformedResponse("getProgramAccounts entry has no base64 account data")
             }
-            return RawStakeAccount(address: WalletAddress(pubkey), data: data, observedSlot: nil)
+            let lamports = (account["lamports"] as? NSNumber)?.uint64Value ?? 0
+            return RawStakeAccount(address: WalletAddress(pubkey), data: data, observedSlot: nil, lamports: lamports)
         }
     }
 }

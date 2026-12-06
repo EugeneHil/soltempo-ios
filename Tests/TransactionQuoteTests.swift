@@ -8,12 +8,19 @@ import os
 /// the published recovery vector address; it is never funded by these tests.
 private let sourceAddress = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
 private let destinationAddress = "Gr8Zs6CuR8trZ5eD8innhZKBU4p5DToXicfu2tPRsJXZ"
+private let voteAccountAddress = "Stk1111111111111111111111111111111111111"
 private let defaultAmountSOL = "2"
 private let defaultAmountLamports: UInt64 = 2_000_000_000
 private let defaultFeeLamports: UInt64 = 5_000
 private let defaultBalanceLamports: UInt64 = 5_000_000_000
-private let defaultBlockhash = "FakeBlockhash11111111111111111111111111111111"
+/// Valid 32-byte base58 blockhash; the real message layout binds its bytes.
+private let defaultBlockhash = "52Y2w7NXvFk4zUsVGXaq3ai8xBVNV8FX7aME2Vpz2tH"
 private let defaultLastValidBlockHeight: UInt64 = 1_000
+/// Raw 32-byte form of the public stake program address.
+private let stakeProgramBytes: [UInt8] = [
+    6, 161, 216, 23, 145, 55, 84, 42, 152, 52, 55, 189, 254, 42, 122, 178,
+    85, 127, 83, 92, 138, 120, 114, 43, 104, 164, 157, 192, 0, 0, 0, 0,
+]
 
 /// Programmable Devnet RPC double; records the messages priced with fees.
 private final class FakeRPC: DevnetRPCSending, @unchecked Sendable {
@@ -93,7 +100,8 @@ struct TransactionQuoteTests {
             action: .delegateStake,
             amountSOL: amountSOL,
             source: WalletAddress(sourceAddress),
-            destination: WalletAddress(destinationAddress)
+            destination: WalletAddress(destinationAddress),
+            voteAccount: WalletAddress(voteAccountAddress)
         )
     }
 
@@ -210,8 +218,29 @@ struct TransactionQuoteTests {
         #expect(quote.balanceLamports == defaultBalanceLamports)
         #expect(quote.recentBlockhash == defaultBlockhash)
         #expect(quote.lastValidBlockHeight == defaultLastValidBlockHeight)
-        #expect(quote.messageData == StakeMessageAssembler.assemble(intent: intent, recentBlockhash: defaultBlockhash))
-        #expect(!quote.messageData.isEmpty)
+
+        // The priced bytes are a real Devnet message: compact header, the
+        // stake delegation accounts, the bound blockhash and the native
+        // DelegateStake instruction.
+        let sourceBytes = try #require(Base58.decode(sourceAddress))
+        let stakeBytes = try #require(Base58.decode(destinationAddress))
+        let voteBytes = try #require(Base58.decode(voteAccountAddress))
+        let blockhashBytes = try #require(Base58.decode(defaultBlockhash))
+        var expected: [UInt8] = [1, 1, 2] // one signer, one readonly signer, two readonly unsigned
+        expected.append(4)
+        expected.append(contentsOf: sourceBytes) // readonly signer (staker)
+        expected.append(contentsOf: stakeBytes) // writable (stake account)
+        expected.append(contentsOf: voteBytes) // readonly (vote account)
+        expected.append(contentsOf: stakeProgramBytes) // readonly (program)
+        expected.append(contentsOf: blockhashBytes)
+        expected.append(1)
+        expected.append(3) // program id index
+        expected.append(3)
+        expected.append(contentsOf: [1, 2, 0])
+        expected.append(4)
+        expected.append(contentsOf: [0x02, 0x00, 0x00, 0x00])
+        #expect([UInt8](quote.messageData) == expected)
+
         #expect(rpc.pricedMessages == [quote.messageData])
         #expect(!quote.isExpired(atHeight: quote.lastValidBlockHeight - 1))
         #expect(quote.isExpired(atHeight: quote.lastValidBlockHeight))

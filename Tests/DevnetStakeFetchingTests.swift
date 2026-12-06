@@ -32,7 +32,7 @@ struct DevnetStakeFetchingTests {
         let rpc = try makeMockedRPC()
         let withdrawer = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
         let payload = StakeFixture.initialized().base64EncodedString()
-        let body = #"{"jsonrpc":"2.0","result":[{"pubkey":"Stk1111111111111111111111111111111111111","account":{"data":["\#(payload)","base64"],"owner":"Stake11111111111111111111111111111111","lamports":2282880}}],"id":1}"#
+        let body = #"{"jsonrpc":"2.0","result":[{"pubkey":"Stk1111111111111111111111111111111111111","account":{"data":["\#(payload)","base64"],"owner":"Stake11111111111111111111111111111111111111","lamports":2282880}}],"id":1}"#
         MockURLProtocol.setHandler { _, _ in (200, body.data(using: .utf8)!) }
 
         let accounts = try await rpc.stakeAccounts(withdraw: WalletAddress(withdrawer))
