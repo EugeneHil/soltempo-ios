@@ -130,7 +130,8 @@ actor TransactionCoordinator {
             signature: signature,
             recentBlockhash: quote.recentBlockhash,
             lastValidBlockHeight: quote.lastValidBlockHeight,
-            cluster: "devnet"
+            cluster: "devnet",
+            feeLamports: quote.feeLamports
         )
         do {
             try store.save(record)

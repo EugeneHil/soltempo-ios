@@ -66,6 +66,12 @@ struct TransactionIntent: Sendable, Equatable, Hashable, Codable {
             voteAccount: voteAccount
         )
     }
+
+    /// The stake account the intent addresses: the explicit stake account for
+    /// withdrawals, otherwise the destination (the new or addressed account).
+    var stakeAccountAddress: WalletAddress? {
+        stakeAccount ?? (action == .withdrawStake ? nil : destination)
+    }
 }
 
 /// Exact-decimal SOL parsing failures.
