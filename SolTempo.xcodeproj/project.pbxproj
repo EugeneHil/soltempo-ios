@@ -46,6 +46,10 @@
 		010000000000000000000023 /* StakeInstructionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000025 /* StakeInstructionTests.swift */; };
 		010000000000000000000024 /* StakeViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000026 /* StakeViewModelTests.swift */; };
 		010000000000000000000025 /* StakeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000027 /* StakeView.swift */; };
+		010000000000000000000026 /* ReplaySource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000028 /* ReplaySource.swift */; };
+		010000000000000000000027 /* SolReceipt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000029 /* SolReceipt.swift */; };
+		010000000000000000000028 /* ReplayReceiptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000002A /* ReplayReceiptTests.swift */; };
+		010000000000000000000029 /* stake-replay-v1.json in Resources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000002B /* stake-replay-v1.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -99,6 +103,10 @@
 		020000000000000000000025 /* StakeInstructionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakeInstructionTests.swift; sourceTree = "<group>"; };
 		020000000000000000000026 /* StakeViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakeViewModelTests.swift; sourceTree = "<group>"; };
 		020000000000000000000027 /* StakeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakeView.swift; sourceTree = "<group>"; };
+		020000000000000000000028 /* ReplaySource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplaySource.swift; sourceTree = "<group>"; };
+		020000000000000000000029 /* SolReceipt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolReceipt.swift; sourceTree = "<group>"; };
+		02000000000000000000002A /* ReplayReceiptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayReceiptTests.swift; sourceTree = "<group>"; };
+		02000000000000000000002B /* stake-replay-v1.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "stake-replay-v1.json"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -125,8 +133,18 @@
 				040000000000000000000008 /* Network */,
 				040000000000000000000009 /* Transactions */,
 				04000000000000000000000A /* Stake */,
+				04000000000000000000000B /* Learning */,
 			);
 			path = SolTempo;
+			sourceTree = "<group>";
+		};
+		04000000000000000000000B /* Learning */ = {
+			isa = PBXGroup;
+			children = (
+				020000000000000000000028 /* ReplaySource.swift */,
+				020000000000000000000029 /* SolReceipt.swift */,
+			);
+			path = Learning;
 			sourceTree = "<group>";
 		};
 		04000000000000000000000A /* Stake */ = {
@@ -198,6 +216,7 @@
 				020000000000000000000021 /* DevnetStakeFetchingTests.swift */,
 				020000000000000000000025 /* StakeInstructionTests.swift */,
 				020000000000000000000026 /* StakeViewModelTests.swift */,
+				02000000000000000000002A /* ReplayReceiptTests.swift */,
 				020000000000000000000022 /* MockURLProtocol.swift */,
 				040000000000000000000004 /* Fixtures */,
 			);
@@ -206,7 +225,10 @@
 		};
 		040000000000000000000004 /* Fixtures */ = {
 			isa = PBXGroup;
-			children = (020000000000000000000003 /* recovery-v1.json */,);
+			children = (
+				020000000000000000000003 /* recovery-v1.json */,
+				02000000000000000000002B /* stake-replay-v1.json */,
+			);
 			path = Fixtures;
 			sourceTree = "<group>";
 		};
@@ -286,7 +308,10 @@
 		070000000000000000000002 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (010000000000000000000003 /* recovery-v1.json in Resources */,);
+			files = (
+				010000000000000000000003 /* recovery-v1.json in Resources */,
+				010000000000000000000029 /* stake-replay-v1.json in Resources */,
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
@@ -318,6 +343,8 @@
 				010000000000000000000021 /* StakeInstructions.swift in Sources */,
 				010000000000000000000022 /* StakeViewModel.swift in Sources */,
 				010000000000000000000025 /* StakeView.swift in Sources */,
+				010000000000000000000026 /* ReplaySource.swift in Sources */,
+				010000000000000000000027 /* SolReceipt.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -339,6 +366,7 @@
 				01000000000000000000001F /* DevnetStakeFetchingTests.swift in Sources */,
 				010000000000000000000023 /* StakeInstructionTests.swift in Sources */,
 				010000000000000000000024 /* StakeViewModelTests.swift in Sources */,
+				010000000000000000000028 /* ReplayReceiptTests.swift in Sources */,
 				010000000000000000000020 /* MockURLProtocol.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

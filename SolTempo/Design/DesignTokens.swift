@@ -23,4 +23,10 @@ enum DesignTokens {
     static let successColor: Color = .green
     /// Color for the shield that hides secret-bearing content.
     static let shieldColor: Color = Color(white: 0.06)
+    /// The data-source label for live Devnet observations.
+    static let liveSourceLabel = "Live · Devnet"
+    /// The data-source label for recorded replay sessions.
+    static let replaySourceLabel = "Replay · recorded"
+    /// The Devnet explorer transaction base for receipt links.
+    static let devnetExplorerTransactionURL = "https://explorer.solana.com/tx/"
 }

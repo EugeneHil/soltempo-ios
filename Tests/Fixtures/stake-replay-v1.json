@@ -1,0 +1,72 @@
+{
+  "scenario": "deactivate-and-withdraw",
+  "description": "Public, non-secret recorded scenario: an active delegation is deactivated and cools down over one epoch. Addresses are base58 of deterministic byte patterns; no real wallets appear here.",
+  "events": [
+    {
+      "epoch": 7,
+      "recordedAt": "2026-12-01T09:00:00Z",
+      "positions": [
+        {
+          "address": "3ARMH9zfVCnU2TKiphU4xcEyWdA45fc1sjKEtYMdf3gr",
+          "staker": "1thX6LZfHDZZKUs92febYZhYRcXddmzfzF2NvTkPNE",
+          "withdrawer": "1thX6LZfHDZZKUs92febYZhYRcXddmzfzF2NvTkPNE",
+          "lockup": null,
+          "rentExemptReserveLamports": 2282880,
+          "balanceLamports": 4002282880,
+          "delegation": {
+            "voter": "5KporntzQkHiVMKxnFuUGcwPKhtVdhaFkneEkhnoZi1U",
+            "stakeLamports": 4000000000,
+            "activationEpoch": 1,
+            "deactivationEpoch": null
+          },
+          "observedEpoch": 7,
+          "observedSlot": null
+        }
+      ]
+    },
+    {
+      "epoch": 7,
+      "recordedAt": "2026-12-01T09:05:00Z",
+      "positions": [
+        {
+          "address": "3ARMH9zfVCnU2TKiphU4xcEyWdA45fc1sjKEtYMdf3gr",
+          "staker": "1thX6LZfHDZZKUs92febYZhYRcXddmzfzF2NvTkPNE",
+          "withdrawer": "1thX6LZfHDZZKUs92febYZhYRcXddmzfzF2NvTkPNE",
+          "lockup": null,
+          "rentExemptReserveLamports": 2282880,
+          "balanceLamports": 4002282880,
+          "delegation": {
+            "voter": "5KporntzQkHiVMKxnFuUGcwPKhtVdhaFkneEkhnoZi1U",
+            "stakeLamports": 4000000000,
+            "activationEpoch": 1,
+            "deactivationEpoch": 7
+          },
+          "observedEpoch": 7,
+          "observedSlot": null
+        }
+      ]
+    },
+    {
+      "epoch": 8,
+      "recordedAt": "2026-12-01T09:10:00Z",
+      "positions": [
+        {
+          "address": "3ARMH9zfVCnU2TKiphU4xcEyWdA45fc1sjKEtYMdf3gr",
+          "staker": "1thX6LZfHDZZKUs92febYZhYRcXddmzfzF2NvTkPNE",
+          "withdrawer": "1thX6LZfHDZZKUs92febYZhYRcXddmzfzF2NvTkPNE",
+          "lockup": null,
+          "rentExemptReserveLamports": 2282880,
+          "balanceLamports": 4002282880,
+          "delegation": {
+            "voter": "5KporntzQkHiVMKxnFuUGcwPKhtVdhaFkneEkhnoZi1U",
+            "stakeLamports": 4000000000,
+            "activationEpoch": 1,
+            "deactivationEpoch": 7
+          },
+          "observedEpoch": 8,
+          "observedSlot": null
+        }
+      ]
+    }
+  ]
+}

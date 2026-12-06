@@ -2,8 +2,8 @@ import Foundation
 import WalletCore
 
 /// A durably journaled submission awaiting its outcome. Records hold only
-/// public metadata: the approved intent, the locally computed signature and
-/// the validity bound the outcome is judged against.
+/// public metadata: the approved intent, the locally computed signature, the
+/// validity bound the outcome is judged against and the reviewed fee.
 struct PendingTransactionRecord: Sendable, Equatable, Codable {
     /// The approved operation the record belongs to.
     let intent: TransactionIntent
@@ -15,6 +15,25 @@ struct PendingTransactionRecord: Sendable, Equatable, Codable {
     let lastValidBlockHeight: UInt64
     /// The cluster the record was submitted to.
     let cluster: String
+    /// The exact fee the review priced; nil when the quote did not price
+    /// one. Journaled so receipts can explain fee provenance.
+    let feeLamports: UInt64?
+
+    init(
+        intent: TransactionIntent,
+        signature: Signature,
+        recentBlockhash: String,
+        lastValidBlockHeight: UInt64,
+        cluster: String,
+        feeLamports: UInt64? = nil
+    ) {
+        self.intent = intent
+        self.signature = signature
+        self.recentBlockhash = recentBlockhash
+        self.lastValidBlockHeight = lastValidBlockHeight
+        self.cluster = cluster
+        self.feeLamports = feeLamports
+    }
 }
 
 /// Durable journal for pending submissions. Saves are atomic: a failed write
