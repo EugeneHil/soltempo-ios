@@ -8,6 +8,19 @@ public struct WalletAddress: Sendable, Equatable, Hashable, Codable, CustomStrin
         self.value = value
     }
 
+    /// Decodes the address as a plain base58 string, the natural public
+    /// contract for journals and fixtures.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        value = try container.decode(String.self)
+    }
+
+    /// Encodes the address as a plain base58 string.
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(value)
+    }
+
     public var description: String { value }
 }
 
