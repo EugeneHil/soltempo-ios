@@ -38,10 +38,10 @@ enum ReplayTransportError: Error {
 /// Sending double whose send is interrupted after the journal write, like a
 /// dropped connection right after server acceptance.
 private final class InterruptedSender: TransactionSending, @unchecked Sendable {
-    private let sendCount = OSAllocatedUnfairLock(initialState: 0)
+    private let sends = OSAllocatedUnfairLock(initialState: 0)
 
     func send(_ message: Data) async throws {
-        sendCount.withLock { $0 += 1 }
+        sends.withLock { $0 += 1 }
         throw ReplayTransportError.interruptedAfterSubmission
     }
 
@@ -54,6 +54,10 @@ private final class InterruptedSender: TransactionSending, @unchecked Sendable {
     }
 
     func currentBlockHeight() async throws -> UInt64 { 100 }
+
+    var sendCount: Int {
+        sends.withLock { $0 }
+    }
 }
 
 /// In-memory journal double.
@@ -221,7 +225,7 @@ struct ReplayPlaybackTests {
         // signature; playback made zero signing and zero submission calls.
         let journaled = try #require(try store.record(for: intent))
         #expect(journaled.signature == recordedSignature)
-        let reopened = try #require(try coordinator.receipt(for: intent))
+        let reopened = try #require(try await coordinator.receipt(for: intent))
         #expect(reopened.signature == recordedSignature)
         #expect(reopened.state == .pending)
         #expect(walletDouble.requestCount == 1)
