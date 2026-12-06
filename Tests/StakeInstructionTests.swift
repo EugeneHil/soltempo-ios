@@ -472,7 +472,7 @@ struct StakeMessageAssemblyTests {
             113, 120, 127, 134, 141, 148, 155, 162, 169, 176, 183, 190, 197, 204, 211, 218,
         ]
 
-        var expected: [UInt8] = [1, 1, 1] // header: one signer, one readonly signer, one readonly unsigned
+        var expected: [UInt8] = [1, 1, 2] // header: one signer, one readonly signer, two readonly unsigned (vote, program)
         expected.append(4) // four account keys
         expected.append(contentsOf: walletBytes) // readonly signer (staker)
         expected.append(contentsOf: stakeBytes) // writable (stake account)

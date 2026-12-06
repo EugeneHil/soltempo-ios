@@ -4,8 +4,7 @@ import WalletCore
 
 /// Drives the staking screen: lists the wallet's positions at the observed
 /// epoch, exposes policy-gated actions and composes review intents through
-/// the shared review flow. Skeleton slice: inert until the instruction slice
-/// implementation lands.
+/// the shared review flow.
 @MainActor
 @Observable
 final class StakeViewModel {
@@ -17,7 +16,8 @@ final class StakeViewModel {
     private(set) var actions: [StakeActionAvailability] = []
     /// The epoch the current observation was taken at.
     private(set) var observedEpoch: UInt64?
-    /// The listing failure, when the last refresh failed.
+    /// The listing failure, when the last refresh failed. A failed listing
+    /// keeps the previous positions until a fresh one succeeds.
     private(set) var loadError: String?
     /// The staged transient signer of a pending create intent.
     private(set) var pendingCreateSigner: SigningKey?
@@ -29,30 +29,49 @@ final class StakeViewModel {
         self.walletAddress = walletAddress
     }
 
-    /// Re-lists positions by authority and refreshes the policy rows.
-    func refresh() async {}
+    /// Re-lists positions by authority and refreshes the policy rows. This
+    /// also rediscovers positions after a wallet recovery.
+    func refresh() async {
+        do {
+            let listed = try await accounts.list(for: walletAddress)
+            positions = listed
+            actions = StakePolicy.actions(for: listed, wallet: walletAddress)
+            observedEpoch = listed.first?.observedEpoch
+            loadError = nil
+        } catch {
+            loadError = "The stake listing failed: \(error)"
+        }
+    }
 
     /// The policy rows for one position.
     func availability(for position: StakePosition) -> [StakeActionAvailability] {
-        []
+        actions.filter { $0.position == position.address }
     }
 
-    /// Composes the review intent for one position action.
+    /// Composes the review intent for one position action. Amounts come from
+    /// the observed balances: the stakeable balance for a delegation, the
+    /// staked amount for a deactivation, the whole balance for a withdrawal.
     func intent(
         for action: StakeActionKind,
         position: StakePosition,
         voter: WalletAddress?
     ) throws -> TransactionIntent {
-        TransactionIntent(action: .delegateStake, amountLamports: 0, source: walletAddress, destination: position.address)
+        try StakeInstructions.makeIntent(for: action, position: position, voter: voter)
     }
 
-    /// Composes a create intent and stages its transient signer.
+    /// Composes a create intent and stages its transient signer. The signer
+    /// must be handed to the approval so the journaled address and the
+    /// signing key stay bound; it is consumed once at approval time.
     func createIntent(fundingSOL: String) throws -> TransactionIntent {
-        TransactionIntent(action: .createStake, amountLamports: 0, source: walletAddress, destination: walletAddress)
+        let staged = try StakeInstructions.makeCreateIntent(payer: walletAddress, fundingSOL: fundingSOL)
+        pendingCreateSigner = staged.transientSigner
+        return staged.intent
     }
 
     /// Consumes the staged create signer after its approval.
     func consumeCreateSigner() -> SigningKey? {
-        nil
+        let signer = pendingCreateSigner
+        pendingCreateSigner = nil
+        return signer
     }
 }

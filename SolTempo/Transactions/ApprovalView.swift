@@ -26,6 +26,9 @@ struct ApprovalView: View {
                 quote.intent.action == .withdrawStake ? "Withdrawal destination" : "Destination",
                 quote.intent.destination.value
             )
+            if let vote = quote.intent.voteAccount {
+                row("Vote account", vote.value)
+            }
             row("Message", Self.shortHash(quote.messageData))
             row("Valid until block", String(quote.lastValidBlockHeight))
 

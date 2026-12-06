@@ -9,7 +9,8 @@ private let sourceAddress = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
 private let destinationAddress = "Gr8Zs6CuR8trZ5eD8innhZKBU4p5DToXicfu2tPRsJXZ"
 private let defaultFeeLamports: UInt64 = 5_000
 private let defaultBalanceLamports: UInt64 = 5_000_000_000
-private let defaultBlockhash = "FakeBlockhash11111111111111111111111111111111"
+/// Valid 32-byte base58 blockhash; the real message layout binds its bytes.
+private let defaultBlockhash = "52Y2w7NXvFk4zUsVGXaq3ai8xBVNV8FX7aME2Vpz2tH"
 private let defaultLastValidBlockHeight: UInt64 = 1_000
 
 /// Signing double that counts requests and returns a stable fake signature.
@@ -162,7 +163,8 @@ struct TransactionCoordinatorTests {
             action: action,
             amountSOL: amountSOL,
             source: WalletAddress(sourceAddress),
-            destination: WalletAddress(destinationAddress)
+            destination: WalletAddress(destinationAddress),
+            voteAccount: WalletAddress(destinationAddress)
         )
     }
 
@@ -272,7 +274,7 @@ struct TransactionCoordinatorTests {
         await coordinator.reconcile()
 
         await #expect(throws: ApprovalError.blockedByUnresolvedIntent) {
-            try await coordinator.approve(makeQuote(intent: intent, blockhash: "RefreshedBlockhash"))
+            try await coordinator.approve(makeQuote(intent: intent, blockhash: "Cs8KY3PiWrCMAytMsBRQo8EdGbticVtdvufLnb2UhXh"))
         }
         let opened = try await coordinator.receipt(for: intent)
         #expect(opened == Receipt(intent: intent, signature: original.signature, state: .unresolvedHistory))
@@ -319,7 +321,7 @@ struct TransactionCoordinatorTests {
         #expect(closed.map(\.state) == [.expiredVerifiedNonInclusion])
 
         wallet.rotateSignature()
-        let second = try await coordinator.approve(makeQuote(intent: intent, blockhash: "RefreshedBlockhash"))
+        let second = try await coordinator.approve(makeQuote(intent: intent, blockhash: "Cs8KY3PiWrCMAytMsBRQo8EdGbticVtdvufLnb2UhXh"))
         #expect(second.state == .pending)
         #expect(try store.records().count == 1)
         #expect(wallet.requestCount == 2)
@@ -340,7 +342,7 @@ struct TransactionCoordinatorTests {
         #expect(closed.map(\.state) == [.failed("InstructionFailed")])
 
         wallet.rotateSignature()
-        let second = try await coordinator.approve(makeQuote(intent: intent, blockhash: "RefreshedBlockhash"))
+        let second = try await coordinator.approve(makeQuote(intent: intent, blockhash: "Cs8KY3PiWrCMAytMsBRQo8EdGbticVtdvufLnb2UhXh"))
         #expect(second.state == .pending)
         #expect(wallet.requestCount == 2)
         #expect(sender.sendCount == 2)
@@ -363,7 +365,7 @@ struct TransactionCoordinatorTests {
 
         #expect(try store.records().count == 1)
         await #expect(throws: ApprovalError.blockedByUnresolvedIntent) {
-            try await coordinator.approve(makeQuote(intent: intent, blockhash: "RefreshedBlockhash"))
+            try await coordinator.approve(makeQuote(intent: intent, blockhash: "Cs8KY3PiWrCMAytMsBRQo8EdGbticVtdvufLnb2UhXh"))
         }
         #expect(wallet.requestCount == 1)
     }

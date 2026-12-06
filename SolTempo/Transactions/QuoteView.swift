@@ -12,6 +12,7 @@ struct QuoteView: View {
     @State private var action: TransactionIntent.Action = .delegateStake
     @State private var amountText: String = ""
     @State private var destinationText: String = ""
+    @State private var voteAccountText: String = ""
     @State private var inputError: String?
 
     var body: some View {
@@ -43,6 +44,13 @@ struct QuoteView: View {
                     }
                 } else {
                     TextField("Stake account address", text: $destinationText)
+                        .textFieldStyle(.roundedBorder)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+
+                if action == .delegateStake {
+                    TextField("Validator vote account", text: $voteAccountText)
                         .textFieldStyle(.roundedBorder)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -87,12 +95,24 @@ struct QuoteView: View {
             }
             destination = WalletAddress(trimmed)
         }
+        let voteAccount: WalletAddress?
+        if action == .delegateStake {
+            let trimmedVote = voteAccountText.trimmingCharacters(in: .whitespaces)
+            guard !trimmedVote.isEmpty else {
+                inputError = "Enter the validator's vote account address."
+                return
+            }
+            voteAccount = WalletAddress(trimmedVote)
+        } else {
+            voteAccount = nil
+        }
         do {
             let intent = try TransactionIntent(
                 action: action,
                 amountSOL: amountText.trimmingCharacters(in: .whitespaces),
                 source: source,
-                destination: destination
+                destination: destination,
+                voteAccount: voteAccount
             )
             await flow.review(intent)
         } catch let error as SOLAmountError {

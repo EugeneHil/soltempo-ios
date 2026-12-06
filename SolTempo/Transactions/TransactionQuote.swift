@@ -42,22 +42,133 @@ enum QuoteError: Error, Equatable {
     case rpcFailed(String)
 }
 
-/// Assembles the message bytes a quote binds to. Skeleton: the stand-in
-/// payload stays deterministic until the native instruction slice replaces
-/// it with real Solana message serialization.
+/// Assembles the Devnet message a quote binds to: the compact Solana message
+/// layout — three-byte header, account keys ordered signers-first with
+/// duplicated authorities folded into their most privileged role, the bound
+/// blockhash, then the compiled native instructions. The wallet signs these
+/// exact bytes, and the cluster prices and simulates them, so the format is
+/// the live wire format, not a stand-in. Complete intents only: every
+/// account an operation needs must decode before any bytes are produced.
 enum StakeMessageAssembler {
-    /// Assembles the message for one complete intent and one blockhash.
-    /// Incomplete intents are rejected before any bytes are produced.
     static func assemble(intent: TransactionIntent, recentBlockhash: String) throws -> Data {
-        let fields = [
-            "soltempo-v1",
-            intent.action.rawValue,
-            intent.source.value,
-            intent.destination.value,
-            String(intent.amountLamports),
-            recentBlockhash,
+        let instructions = try plan(for: intent)
+        guard let blockhashBytes = Base58.decode(recentBlockhash), blockhashBytes.count == 32 else {
+            throw QuoteError.incompleteIntent("The blockhash is not a 32-byte base58 value.")
+        }
+        // The wallet's address is embedded in create and initialize data, so
+        // it must decode before any bytes are produced.
+        guard Base58.decode(intent.source.value) != nil else {
+            throw QuoteError.incompleteIntent("The wallet address is not valid base58.")
+        }
+        for instruction in instructions {
+            if Base58.decode(instruction.programId.value) == nil {
+                throw QuoteError.incompleteIntent("The program address is not valid base58.")
+            }
+            for account in instruction.accounts where Base58.decode(account.address.value) == nil {
+                throw QuoteError.incompleteIntent("The address \(account.address.value) is not valid base58.")
+            }
+        }
+
+        // Fold the instruction accounts and programs into one key list.
+        // First occurrence fixes position; roles union across occurrences.
+        var order: [WalletAddress] = []
+        var roles: [WalletAddress: (writable: Bool, signer: Bool)] = [:]
+        func fold(_ address: WalletAddress, writable isWritable: Bool, signer isSigner: Bool) {
+            if let existing = roles[address] {
+                roles[address] = (existing.writable || isWritable, existing.signer || isSigner)
+            } else {
+                order.append(address)
+                roles[address] = (isWritable, isSigner)
+            }
+        }
+        for instruction in instructions {
+            for account in instruction.accounts {
+                fold(account.address, writable: account.writable, signer: account.signer)
+            }
+            fold(instruction.programId, writable: false, signer: false)
+        }
+
+        // Canonical key order: writable signers, readonly signers, writable
+        // unsigned, readonly unsigned; insertion order within each bucket.
+        let writableSigners = order.filter { roles[$0]?.signer == true && roles[$0]?.writable == true }
+        let readonlySigners = order.filter { roles[$0]?.signer == true && roles[$0]?.writable != true }
+        let writableOthers = order.filter { roles[$0]?.signer != true && roles[$0]?.writable == true }
+        let readonlyOthers = order.filter { roles[$0]?.signer != true && roles[$0]?.writable != true }
+        let keys = writableSigners + readonlySigners + writableOthers + readonlyOthers
+        var indexByAddress: [WalletAddress: Int] = [:]
+        for (position, key) in keys.enumerated() {
+            indexByAddress[key] = position
+        }
+
+        var bytes: [UInt8] = [
+            UInt8(readonlySigners.count + writableSigners.count), // numRequiredSignatures
+            UInt8(readonlySigners.count), // numReadonlySignedAccounts
+            UInt8(readonlyOthers.count), // numReadonlyUnsignedAccounts
         ]
-        return Data(fields.joined(separator: "|").utf8)
+        compactAppend(keys.count, into: &bytes)
+        for key in keys {
+            bytes.append(contentsOf: Base58.decode(key.value) ?? Data())
+        }
+        bytes.append(contentsOf: blockhashBytes)
+        compactAppend(instructions.count, into: &bytes)
+        for instruction in instructions {
+            bytes.append(UInt8(indexByAddress[instruction.programId] ?? 0))
+            compactAppend(instruction.accounts.count, into: &bytes)
+            for account in instruction.accounts {
+                bytes.append(UInt8(indexByAddress[account.address] ?? 0))
+            }
+            compactAppend(instruction.data.count, into: &bytes)
+            bytes.append(contentsOf: instruction.data)
+        }
+        return Data(bytes)
+    }
+
+    /// The native instructions one intent binds to.
+    private static func plan(for intent: TransactionIntent) throws -> [StakeInstruction] {
+        switch intent.action {
+        case .createStake:
+            return [
+                StakeInstructions.createAccount(
+                    payer: intent.source,
+                    newAccount: intent.destination,
+                    lamports: intent.amountLamports
+                ),
+                StakeInstructions.initialize(
+                    newAccount: intent.destination,
+                    staker: intent.source,
+                    withdrawer: intent.source
+                ),
+            ]
+        case .delegateStake:
+            guard let vote = intent.voteAccount else {
+                throw QuoteError.incompleteIntent("A delegation needs a vote account.")
+            }
+            return [StakeInstructions.delegate(stake: intent.destination, vote: vote, staker: intent.source)]
+        case .deactivateStake:
+            return [StakeInstructions.deactivate(stake: intent.destination, staker: intent.source)]
+        case .withdrawStake:
+            guard let stake = intent.stakeAccount else {
+                throw QuoteError.incompleteIntent("A withdrawal needs its stake account.")
+            }
+            return [StakeInstructions.withdraw(
+                stake: stake,
+                recipient: intent.destination,
+                withdrawer: intent.source,
+                lamports: intent.amountLamports
+            )]
+        }
+    }
+
+    /// Appends one compact-u16 length (little-endian base-128 varint).
+    private static func compactAppend(_ value: Int, into bytes: inout [UInt8]) {
+        var remaining = value
+        while true {
+            var byte = UInt8(remaining & 0x7F)
+            remaining >>= 7
+            if remaining > 0 { byte |= 0x80 }
+            bytes.append(byte)
+            if remaining == 0 { break }
+        }
     }
 }
 

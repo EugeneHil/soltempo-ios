@@ -41,7 +41,8 @@ extension DevnetRPC: StakeAccountFetching {
                   let data = Data(base64Encoded: encoded) else {
                 throw DevnetRPCError.malformedResponse("getProgramAccounts entry has no base64 account data")
             }
-            return RawStakeAccount(address: WalletAddress(pubkey), data: data, observedSlot: nil)
+            let lamports = (account["lamports"] as? NSNumber)?.uint64Value ?? 0
+            return RawStakeAccount(address: WalletAddress(pubkey), data: data, observedSlot: nil, lamports: lamports)
         }
     }
 }

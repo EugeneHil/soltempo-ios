@@ -69,6 +69,8 @@ final class TransactionFlowModel {
                 errorMessage = "This operation is already awaiting its outcome; its original receipt stays open."
             } else if case ApprovalError.journalWriteFailed = error {
                 errorMessage = "Could not journal the submission. Nothing was sent; your wallet is unchanged."
+            } else if case ApprovalError.missingTransientSigner = error {
+                errorMessage = "The staged signer for this creation is missing or no longer matches its account address."
             } else {
                 errorMessage = "Approval failed: \(error)"
             }

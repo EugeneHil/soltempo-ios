@@ -88,8 +88,10 @@ struct StakePosition: Sendable, Equatable, Codable {
         return activation == .inactive ? 0 : delegation.stakeLamports
     }
 
-    /// Everything that could move once the chain permits it.
+    /// Everything that could move once the chain permits it: the account's
+    /// whole observed balance. Whether it may move is the policy's judgment,
+    /// which also explains the specific blocker while funds stay locked.
     var withdrawableLamports: UInt64 {
-        rentExemptReserveLamports + effectiveStakeLamports
+        balanceLamports
     }
 }

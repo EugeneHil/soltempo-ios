@@ -2,7 +2,7 @@ import Foundation
 import WalletCore
 
 /// The native stake operations the app offers for one position.
-enum StakeActionKind: Sendable, Equatable, CaseIterable {
+enum StakeActionKind: Sendable, Equatable, Hashable, CaseIterable {
     /// Delegate an initialized, never-delegated account.
     case delegate
     /// Deactivate an eligible delegated account.

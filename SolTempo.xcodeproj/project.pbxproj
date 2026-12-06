@@ -45,6 +45,7 @@
 		010000000000000000000022 /* StakeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000024 /* StakeViewModel.swift */; };
 		010000000000000000000023 /* StakeInstructionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000025 /* StakeInstructionTests.swift */; };
 		010000000000000000000024 /* StakeViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000026 /* StakeViewModelTests.swift */; };
+		010000000000000000000025 /* StakeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000027 /* StakeView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -97,6 +98,7 @@
 		020000000000000000000024 /* StakeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakeViewModel.swift; sourceTree = "<group>"; };
 		020000000000000000000025 /* StakeInstructionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakeInstructionTests.swift; sourceTree = "<group>"; };
 		020000000000000000000026 /* StakeViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakeViewModelTests.swift; sourceTree = "<group>"; };
+		020000000000000000000027 /* StakeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakeView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -137,6 +139,7 @@
 				02000000000000000000001D /* DevnetStakeFetching.swift */,
 				020000000000000000000023 /* StakeInstructions.swift */,
 				020000000000000000000024 /* StakeViewModel.swift */,
+				020000000000000000000027 /* StakeView.swift */,
 			);
 			path = Stake;
 			sourceTree = "<group>";
@@ -314,6 +317,7 @@
 				01000000000000000000001B /* DevnetStakeFetching.swift in Sources */,
 				010000000000000000000021 /* StakeInstructions.swift in Sources */,
 				010000000000000000000022 /* StakeViewModel.swift in Sources */,
+				010000000000000000000025 /* StakeView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

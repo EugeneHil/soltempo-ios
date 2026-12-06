@@ -66,6 +66,9 @@ enum ApprovalError: Error, Equatable {
     /// An equivalent intent is already in flight or journaled with an
     /// unresolved outcome; the original receipt stays open instead.
     case blockedByUnresolvedIntent
+    /// A create intent arrived without its staged transient signer, or the
+    /// staged signer no longer matches the journaled stake account address.
+    case missingTransientSigner
 }
 
 /// Owns one intent from approval to reconciliation. The intent is reserved
@@ -107,6 +110,17 @@ actor TransactionCoordinator {
         }
         inFlight.insert(intent)
         defer { inFlight.remove(intent) }
+
+        // Create intents bind the journaled stake account address to the
+        // staged transient signer: the address must be the staged key's, and
+        // the staged key must sign the exact journaled message, before the
+        // journal accepts the record.
+        if intent.action == .createStake {
+            guard let transientSigner, transientSigner.address == intent.destination else {
+                throw ApprovalError.missingTransientSigner
+            }
+            _ = try transientSigner.signature(for: quote.messageData)
+        }
 
         let signature = try await wallet.sign(
             ApprovedMessage(data: quote.messageData, purpose: intent.action.rawValue)
