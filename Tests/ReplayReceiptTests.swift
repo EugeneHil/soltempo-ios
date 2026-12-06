@@ -242,6 +242,7 @@ struct SolReceiptTests {
     func deactivatingObservationExplainsTheCooldown() throws {
         let script = try makeScript()
         let snapshots = drainSource(script)
+        try #require(snapshots.count == 3)
         let receipt = SolReceipt(record: makeDeactivateRecord(fee: 5_000), observation: snapshots[1])
 
         #expect(receipt.status == .confirmed)
@@ -263,6 +264,7 @@ struct SolReceiptTests {
     func cooledObservationMarksWithdrawalAvailable() throws {
         let script = try makeScript()
         let snapshots = drainSource(script)
+        try #require(snapshots.count == 3)
         let receipt = SolReceipt(record: makeDeactivateRecord(fee: 5_000), observation: snapshots[2])
 
         #expect(receipt.status == .confirmed)
