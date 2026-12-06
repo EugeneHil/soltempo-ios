@@ -12,7 +12,6 @@ enum ReceiptSource: Sendable, Equatable {
 /// The learner-facing receipt of one stake operation: what happened, what it
 /// cost, which addresses moved, and what the chain permits next. Built from
 /// the journaled record and the stake observation that followed it.
-/// Skeleton slice: derivation is inert until the replay slice lands.
 struct SolReceipt: Sendable, Equatable {
     enum Status: Sendable, Equatable {
         /// The operation has not visibly landed yet.
@@ -52,17 +51,63 @@ struct SolReceipt: Sendable, Equatable {
     let source: ReceiptSource
 
     init(record: PendingTransactionRecord, observation: StakeSnapshot?, source: ReceiptSource = .live) {
-        self.intent = record.intent
-        self.status = .pending
-        self.amountLamports = record.intent.amountLamports
+        let intent = record.intent
+        self.intent = intent
+        self.amountLamports = intent.amountLamports
         self.feeLamports = record.feeLamports
-        self.stakeAccount = nil
-        self.wallet = record.intent.source
-        self.destination = record.intent.destination
-        self.epoch = nil
+        self.wallet = intent.source
+        self.destination = intent.destination
         self.signature = record.signature
-        self.nextAction = .none
-        self.explorerURL = nil
         self.source = source
+        self.stakeAccount = intent.stakeAccountAddress
+        self.epoch = observation?.epoch
+
+        // The follow-up observation decides whether the operation landed and
+        // what the chain permits next.
+        let position = observation?.positions.first { $0.address == intent.stakeAccountAddress }
+        switch intent.action {
+        case .createStake, .delegateStake:
+            if position != nil {
+                status = .confirmed
+                nextAction = .none
+            } else {
+                status = .pending
+                nextAction = .none
+            }
+        case .deactivateStake:
+            if let position, let deactivation = position.delegation?.deactivationEpoch {
+                if position.activation == .deactivating {
+                    status = .confirmed
+                    nextAction = .waitUntilEpoch(deactivation + 1)
+                } else if position.activation == .inactive {
+                    status = .confirmed
+                    nextAction = .withdrawAvailable
+                } else {
+                    status = .pending
+                    nextAction = .none
+                }
+            } else {
+                status = .pending
+                nextAction = .none
+            }
+        case .withdrawStake:
+            if position == nil {
+                status = .confirmed
+                nextAction = .none
+            } else {
+                status = .pending
+                nextAction = .none
+            }
+        }
+
+        // Explorer links exist only for live signatures; a replay receipt's
+        // signature is fixture data, never a chain lookup.
+        if source == .live {
+            explorerURL = URL(
+                string: "\(DesignTokens.devnetExplorerTransactionURL)\(Base58.encode(record.signature.bytes))?cluster=devnet"
+            )
+        } else {
+            explorerURL = nil
+        }
     }
 }
