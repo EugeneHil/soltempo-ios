@@ -133,7 +133,7 @@ struct ReplayPlaybackTests {
         let second = drainSource(script)
 
         #expect(first == second)
-        #expect(first.count == 3)
+        try #require(first.count == 3)
         #expect(first[0].epoch == 7)
         #expect(first[1].epoch == 7)
         #expect(first[2].epoch == 8)
@@ -153,6 +153,7 @@ struct ReplayPlaybackTests {
         while !source.isFinished {
             snapshots.append(source.advance())
         }
+        try #require(snapshots.count == 3)
         #expect(source.advance() == snapshots[2])
     }
 
