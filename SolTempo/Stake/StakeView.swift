@@ -164,7 +164,7 @@ struct StakeView: View {
     private func review(position: StakePosition, action: StakeActionKind) async {
         inputError = nil
         let voter = action == .delegate ? Self.parsedVoteAccount(voteAccountText) : nil
-        await flow.review {
+        await flow.review(requiresFullWithdrawal: action == .withdraw) {
             try await model.intent(for: action, position: position, voter: voter)
         }
     }

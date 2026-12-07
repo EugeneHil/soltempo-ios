@@ -44,7 +44,10 @@ final class TransactionFlowModel {
     }
 
     /// Binds asynchronous intent preparation to the same revision as the quote.
-    func review(_ prepare: @MainActor () async throws -> TransactionIntent) async {
+    func review(
+        requiresFullWithdrawal: Bool = false,
+        _ prepare: @MainActor () async throws -> TransactionIntent
+    ) async {
         invalidateReview()
         let revision = reviewRevision
         receipt = nil
@@ -58,7 +61,7 @@ final class TransactionFlowModel {
                 draftQuote = nil
                 return
             }
-            let quote = try await quoter.quote(intent)
+            let quote = try await quoter.quote(intent, requiresFullWithdrawal: requiresFullWithdrawal)
             guard revision == reviewRevision else { return }
             draftQuote = quote
         } catch let error as QuoteError {

@@ -91,7 +91,7 @@ private final class FakeReviewRPC: DevnetRPCSending, @unchecked Sendable {
     func balance(of address: WalletAddress) async throws -> UInt64 { 5_000_000_000 }
     func latestBlockhash() async throws -> (blockhash: String, lastValidBlockHeight: UInt64) { (blockhash, 1_000) }
     func feeForMessage(_ message: Data) async throws -> UInt64? { 5_000 }
-    func simulate(_ message: Data) async throws -> SimulatedTransaction {
+    func simulate(_ message: Data, checking check: StakeSimulationCheck?) async throws -> SimulatedTransaction {
         SimulatedTransaction(failed: false, errorMessage: nil)
     }
     func currentBlockHeight() async throws -> UInt64 { 900 }

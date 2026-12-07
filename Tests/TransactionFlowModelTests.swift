@@ -108,7 +108,7 @@ private final class FlowFakeRPC: DevnetRPCSending, @unchecked Sendable {
         state.withLock { $0.fee }
     }
 
-    func simulate(_ message: Data) async throws -> SimulatedTransaction {
+    func simulate(_ message: Data, checking check: StakeSimulationCheck?) async throws -> SimulatedTransaction {
         state.withLock { $0.simulation }
     }
 

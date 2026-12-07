@@ -196,7 +196,7 @@ actor TransactionQuoter {
     /// Reviews an intent against Devnet: cluster identity, balance, exact
     /// message fee, simulation and blockhash freshness. Every failure keeps
     /// approval disabled until a fresh quote passes the same checks.
-    func quote(_ intent: TransactionIntent) async throws -> TransactionQuote {
+    func quote(_ intent: TransactionIntent, requiresFullWithdrawal: Bool = false) async throws -> TransactionQuote {
         let genesis = try await rpc.genesisHash()
         guard genesis == DevnetRPC.devnetGenesisHash else {
             throw QuoteError.clusterMismatch(observed: genesis)
@@ -213,7 +213,19 @@ actor TransactionQuoter {
         guard !overflow.overflow, balance >= required else {
             throw QuoteError.insufficientFunds(needed: required, available: balance)
         }
-        let simulation = try await rpc.simulate(message)
+        let check: StakeSimulationCheck?
+        switch intent.action {
+        case .delegateStake, .deactivateStake:
+            check = .stakeAmount(intent.destination, intent.amountLamports)
+        case .withdrawStake where requiresFullWithdrawal:
+            guard let account = intent.stakeAccount else {
+                throw QuoteError.incompleteIntent("A full withdrawal needs its stake account.")
+            }
+            check = .fullWithdrawal(account)
+        case .createStake, .withdrawStake:
+            check = nil
+        }
+        let simulation = try await rpc.simulate(message, checking: check)
         if simulation.failed {
             throw QuoteError.simulationFailed(simulation.errorMessage ?? "simulation failed")
         }

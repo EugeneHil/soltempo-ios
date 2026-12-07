@@ -65,6 +65,22 @@ struct DevnetStakeFetchingTests {
         #expect(closed == nil)
     }
 
+    @Test("Simulation rejects a stake amount that differs from the quote")
+    func simulationRequiresTheQuotedStakeAmount() async throws {
+        let rpc = try makeMockedRPC()
+        let data = StakeFixture.delegated(stakeLamports: 2_500_000_000, activationEpoch: 5)
+        let result = #"{"jsonrpc":"2.0","result":{"value":{"err":null,"accounts":[{"data":["\#(data.base64EncodedString())","base64"]}]}},"id":1}"#
+        MockURLProtocol.setHandler { _, _ in (200, Data(result.utf8)) }
+        let message = Data([1, 0, 0])
+        let stakeAccount = StakeFixture.custodian
+
+        let mismatch = try await rpc.simulate(message, checking: .stakeAmount(stakeAccount, 3_000_000_000))
+        #expect(mismatch.failed)
+
+        let exact = try await rpc.simulate(message, checking: .stakeAmount(stakeAccount, 2_500_000_000))
+        #expect(!exact.failed)
+    }
+
     @Test("stakeAccounts queries both authority offsets and deduplicates results")
     func stakeAccountsQueriesBothAuthorities() async throws {
         let rpc = try makeMockedRPC()

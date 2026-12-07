@@ -32,6 +32,7 @@ private final class FakeRPC: DevnetRPCSending, @unchecked Sendable {
         var currentHeight: UInt64 = defaultLastValidBlockHeight - 100
         var fee: UInt64? = defaultFeeLamports
         var simulation = SimulatedTransaction(failed: false, errorMessage: nil)
+        var simulationCheck: StakeSimulationCheck?
         var pricedMessages: [Data] = []
     }
 
@@ -45,6 +46,10 @@ private final class FakeRPC: DevnetRPCSending, @unchecked Sendable {
 
     var pricedMessages: [Data] {
         state.withLock { $0.pricedMessages }
+    }
+
+    var simulationCheck: StakeSimulationCheck? {
+        state.withLock { $0.simulationCheck }
     }
 
     func genesisHash() async throws -> String {
@@ -66,8 +71,11 @@ private final class FakeRPC: DevnetRPCSending, @unchecked Sendable {
         }
     }
 
-    func simulate(_ message: Data) async throws -> SimulatedTransaction {
-        state.withLock { $0.simulation }
+    func simulate(_ message: Data, checking check: StakeSimulationCheck?) async throws -> SimulatedTransaction {
+        state.withLock { slot in
+            slot.simulationCheck = check
+            return slot.simulation
+        }
     }
 
     func currentBlockHeight() async throws -> UInt64 {
@@ -103,6 +111,30 @@ struct TransactionQuoteTests {
             destination: WalletAddress(destinationAddress),
             voteAccount: WalletAddress(voteAccountAddress)
         )
+    }
+
+    @Test("The review simulates the observed stake amount and distinguishes full from manual withdrawal")
+    func quoteChecksTheExpectedStakeState() async throws {
+        let rpc = FakeRPC()
+        let quoter = TransactionQuoter(rpc: rpc, wallet: CountingWallet())
+        let delegate = try makeIntent()
+        _ = try await quoter.quote(delegate)
+        #expect(rpc.simulationCheck == .stakeAmount(delegate.destination, delegate.amountLamports))
+
+        let owner = WalletAddress(sourceAddress)
+        let stake = WalletAddress(destinationAddress)
+        let withdrawal = TransactionIntent(
+            action: .withdrawStake,
+            amountLamports: defaultAmountLamports,
+            source: owner,
+            destination: owner,
+            stakeAccount: stake
+        )
+        _ = try await quoter.quote(withdrawal, requiresFullWithdrawal: true)
+        #expect(rpc.simulationCheck == .fullWithdrawal(stake))
+
+        _ = try await quoter.quote(withdrawal)
+        #expect(rpc.simulationCheck == nil)
     }
 
     @Test("A non-Devnet genesis is rejected before any review state is trusted")
