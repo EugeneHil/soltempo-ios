@@ -6,7 +6,7 @@ Review of `develop` at `43b033f` against `main` at `fae3602` found release block
 
 Windows verification covers the public recovery vector, the exact coverage comparison at 79%, 79.996%, 80% and 81%, and `git diff --check`. The updated XCTest suite requires macOS and Xcode. Use a pull request against `develop` for that run before integrating the fixes.
 
-The branch also updates the independent stake-account test fixtures, invalidates a reviewed quote when its form changes, requires 32-byte account keys, and uses secure entry for the recovery phrase. Before a release, verify stake discovery for staker-only authority, lockup timestamps and effective stake against Devnet observations, and access to wallet removal from the active-wallet UI. Then record the device, Devnet and interview evidence in the release checklist. Independent review covered `43b033f` and the initial corrective commit `c043495`; the follow-up needs a CI run and review.
+The branch also updates the independent stake-account test fixtures, invalidates a reviewed quote when its form changes, requires 32-byte account keys, queries both stake authorities, and exposes wallet removal with explicit confirmation and secure recovery entry. Before a release, verify lockup timestamps and effective stake against Devnet observations. Then record the device, Devnet and interview evidence in the release checklist. Independent review covered `43b033f` and the initial corrective commit `c043495`; the follow-up needs a CI run and review.
 
 ## Current checkpoint
 

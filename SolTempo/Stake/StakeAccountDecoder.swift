@@ -24,6 +24,7 @@ enum StakeAccountDecoder {
     /// The fixed-size meta section after the u32 variant: rent reserve 8,
     /// staker 32, withdrawer 32, lockup 48.
     private static let metaSize = 120
+    static let stakerOffset = 12
     static let withdrawerOffset = 44
 
     /// Decodes one account observed at `observedEpoch`, or nil when the

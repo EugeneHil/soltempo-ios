@@ -151,6 +151,19 @@ final class RecoveryViewModel {
         }
     }
 
+    /// Called only after the owner confirms the destructive wallet action.
+    func removeWallet() async {
+        guard case .active = phase else { return }
+        errorMessage = nil
+        do {
+            let request = try await wallet.requestRemoval()
+            try await wallet.confirmRemoval(request)
+            phase = .empty
+        } catch {
+            await applyCustodyError(error)
+        }
+    }
+
     // MARK: Scene phase
 
     /// Obscures secret-bearing UI while the app is not active, so app-switcher

@@ -59,7 +59,7 @@ private final class FakeStakeFetching: StakeAccountFetching, @unchecked Sendable
         }
     }
 
-    func stakeAccounts(withdraw authority: WalletAddress) async throws -> [RawStakeAccount] {
+    func stakeAccounts(for authority: WalletAddress) async throws -> [RawStakeAccount] {
         try state.withLock { slot in
             if let failure = slot.failure { throw failure }
             return slot.accounts

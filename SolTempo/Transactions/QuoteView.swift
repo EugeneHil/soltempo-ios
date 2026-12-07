@@ -72,6 +72,8 @@ struct QuoteView: View {
                         errorMessage: flow.errorMessage,
                         onApprove: { Task { await flow.approve(draft) } }
                     )
+                } else if let error = flow.errorMessage {
+                    Text(error).font(DesignTokens.captionFont).foregroundStyle(DesignTokens.errorColor)
                 }
             }
             .padding(DesignTokens.padding)

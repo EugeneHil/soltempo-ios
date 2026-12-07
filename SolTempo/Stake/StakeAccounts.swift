@@ -19,12 +19,12 @@ struct RawStakeAccount: Sendable, Equatable {
 }
 
 /// The stake-account surface the reader depends on. Implementations report
-/// accounts by withdrawer authority so recovery can rediscover positions.
+/// accounts by stake or withdrawal authority so recovery can rediscover positions.
 protocol StakeAccountFetching: Sendable {
     /// The currently observed epoch.
     func currentEpoch() async throws -> UInt64
-    /// The serialized stake accounts the authority can withdraw from.
-    func stakeAccounts(withdraw authority: WalletAddress) async throws -> [RawStakeAccount]
+    /// The serialized stake accounts naming the authority as staker or withdrawer.
+    func stakeAccounts(for authority: WalletAddress) async throws -> [RawStakeAccount]
 }
 
 /// Reads stake positions for a wallet.
@@ -35,14 +35,14 @@ struct StakeAccounts {
         self.fetcher = fetcher
     }
 
-    /// Every stake position the wallet can withdraw, observed at the source's
+    /// Every stake position naming the wallet as an authority, observed at the source's
     /// current epoch. Uninitialized accounts are skipped; malformed data
     /// throws. Callers re-list after any state change to refresh the
     /// observation, which also rediscovers positions by authority after a
     /// wallet recovery.
     func list(for wallet: WalletAddress) async throws -> [StakePosition] {
         let epoch = try await fetcher.currentEpoch()
-        let accounts = try await fetcher.stakeAccounts(withdraw: wallet)
+        let accounts = try await fetcher.stakeAccounts(for: wallet)
         return try accounts.compactMap { raw in
             try StakeAccountDecoder.decode(
                 address: raw.address,

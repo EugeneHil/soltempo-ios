@@ -46,9 +46,12 @@ struct StakeView: View {
                             Task { await flow.approve(draft, transientSigner: model.consumeCreateSigner()) }
                         }
                     )
+                } else if let error = flow.errorMessage {
+                    Text(error).font(DesignTokens.captionFont).foregroundStyle(DesignTokens.errorColor)
                 }
                 ForEach((flow.pendingReceipts + flow.closedReceipts).filter {
-                    $0.intent.source == walletAddress && $0.signature != flow.receipt?.signature
+                    $0.intent.source == walletAddress
+                        && (flow.draftQuote == nil || $0.signature != flow.receipt?.signature)
                 }, id: \.signature.bytes) { receipt in
                     SubmissionReceiptView(receipt: receipt)
                 }
