@@ -101,4 +101,14 @@ struct DevnetRPCTests {
         #expect(options["encoding"] as? String == "base64")
         #expect(options["sigVerify"] as? Bool == false)
     }
+
+    @Test("A missing simulation outcome cannot be accepted as successful")
+    func simulationRequiresAnExplicitOutcome() async throws {
+        let rpc = try makeMockedRPC()
+        MockURLProtocol.setHandler { _, _ in (200, jsonRPCResponse(#"{"value":{}}"#)) }
+
+        await #expect(throws: DevnetRPCError.malformedResponse("simulateTransaction value has no err field")) {
+            _ = try await rpc.simulate(Data([1, 0, 0]))
+        }
+    }
 }

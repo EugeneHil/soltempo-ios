@@ -35,6 +35,7 @@ private final class FakeStakeFetching: StakeAccountFetching, @unchecked Sendable
         var accounts: [RawStakeAccount] = []
         var failure: Error?
         var withdrawalFailure: String?
+        var currentRent: UInt64 = 2_282_880
     }
 
     enum SimulatedError: Error { case fetchFailed }
@@ -59,6 +60,14 @@ private final class FakeStakeFetching: StakeAccountFetching, @unchecked Sendable
 
     func fullWithdrawalFailure(for intent: TransactionIntent) async throws -> String? {
         state.withLock { $0.withdrawalFailure }
+    }
+
+    func setCurrentRent(_ value: UInt64) {
+        state.withLock { $0.currentRent = value }
+    }
+
+    func currentStakeRentExemptReserve() async throws -> UInt64 {
+        state.withLock { $0.currentRent }
     }
 
     func currentEpoch() async throws -> UInt64 {
@@ -210,6 +219,20 @@ struct StakeViewModelTests {
         let staged = try #require(model.consumeCreateSigner())
         #expect(staged.address == intent.destination)
         #expect(model.consumeCreateSigner() == nil)
+    }
+
+    @Test("Delegation subtracts the current network rent, even when the account records an older reserve")
+    func delegationUsesCurrentNetworkRent() async throws {
+        let fetching = FakeStakeFetching()
+        fetching.setCurrentRent(844_600)
+        fetching.setAccounts([initializedAccount(balance: 3_000_844_600)])
+        let model = StakeViewModel(accounts: StakeAccounts(fetcher: fetching), walletAddress: wallet)
+        await model.refresh()
+        let position = try #require(model.positions.first)
+
+        let intent = try model.intent(for: .delegate, position: position, voter: voteAccount)
+
+        #expect(intent.amountLamports == 3_000_000_000)
     }
 }
 
