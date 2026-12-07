@@ -8,9 +8,12 @@ them separate from automated CI evidence.
 
 ## Prerequisites
 
-- [ ] The signed-transaction wire wrap in the submission path (signatures +
-      message, not bare message bytes) is implemented and CI-green before any
-      live run.
+- [x] Signed submission and simulation transaction envelopes passed
+      [macOS CI](https://github.com/EugeneHil/soltempo-ios/actions/runs/47851791982)
+      on `2a5b5b0`.
+- [ ] Confirm that withdrawal availability reflects the chain's lockup
+      timestamp and effective stake. Confirm the amount shown in manual quotes
+      matches the amount the instruction applies to.
 - [ ] A fresh disposable Devnet wallet is prepared; faucet SOL covers fees and
       one stake account.
 - [ ] A second, fully withdrawable stake account is prepared in advance for

@@ -76,8 +76,8 @@ real findings land in dated entries as aggregate numbers.
 
 ## Verified limitations
 
-- The signed-transaction submission and simulation envelopes require a
-  passing macOS CI run before the owner-run live walkthrough.
+- The signed-transaction submission and simulation envelopes passed macOS
+  CI on `2a5b5b0`. The live walkthrough remains pending.
 - Quoting prices real Devnet messages, but every live operation awaits owner
   execution; CI exercises public vectors, fakes and offline fixtures only.
 - Devnet can prune transaction history. A null result keeps the original
