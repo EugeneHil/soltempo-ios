@@ -56,6 +56,8 @@ struct StakeView: View {
             .padding(DesignTokens.padding)
         }
         .task { await model.refresh() }
+        .onChange(of: fundingText) { flow.invalidateReview() }
+        .onChange(of: voteAccountText) { flow.invalidateReview() }
     }
 
     private var header: some View {

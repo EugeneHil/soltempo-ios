@@ -20,11 +20,11 @@ private func initializedAccountData() -> Data {
     func leI64(_ value: Int64) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
     var data = leU32(1)
     data.append(leU64(2_282_880))
+    data.append(contentsOf: walletBytes)
+    data.append(contentsOf: walletBytes)
     data.append(leI64(0))
     data.append(leU64(0))
     data.append(contentsOf: [UInt8](repeating: 0, count: 32))
-    data.append(contentsOf: walletBytes)
-    data.append(contentsOf: walletBytes)
     return data
 }
 

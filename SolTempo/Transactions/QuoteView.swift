@@ -24,12 +24,17 @@ struct QuoteView: View {
                     .font(DesignTokens.captionFont)
 
                 Picker("Operation", selection: $action) {
-                    ForEach(TransactionIntent.Action.allCases, id: \.self) { candidate in
+                    ForEach(TransactionIntent.Action.allCases.filter { $0 != .createStake }, id: \.self) { candidate in
                         Text(candidate.rawValue).tag(candidate)
                     }
                 }
 
                 TextField("Amount in SOL", text: $amountText)
+                    .textFieldStyle(.roundedBorder)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+
+                TextField("Stake account address", text: $destinationText)
                     .textFieldStyle(.roundedBorder)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -42,11 +47,6 @@ struct QuoteView: View {
                             .font(DesignTokens.monospacedValueFont)
                             .textSelection(.enabled)
                     }
-                } else {
-                    TextField("Stake account address", text: $destinationText)
-                        .textFieldStyle(.roundedBorder)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
                 }
 
                 if action == .delegateStake {
@@ -76,6 +76,10 @@ struct QuoteView: View {
             }
             .padding(DesignTokens.padding)
         }
+        .onChange(of: action) { flow.invalidateReview() }
+        .onChange(of: amountText) { flow.invalidateReview() }
+        .onChange(of: destinationText) { flow.invalidateReview() }
+        .onChange(of: voteAccountText) { flow.invalidateReview() }
     }
 
     private func review() async {
@@ -84,17 +88,13 @@ struct QuoteView: View {
             inputError = "Approve a wallet first."
             return
         }
-        let destination: WalletAddress
-        if action == .withdrawStake {
-            destination = source
-        } else {
-            let trimmed = destinationText.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty else {
-                inputError = "Enter the stake account address."
-                return
-            }
-            destination = WalletAddress(trimmed)
+        let trimmed = destinationText.trimmingCharacters(in: .whitespaces)
+        guard Base58.decode(trimmed)?.count == 32 else {
+            inputError = "Enter a valid stake account address."
+            return
         }
+        let target = WalletAddress(trimmed)
+        let destination = action == .withdrawStake ? source : target
         let voteAccount: WalletAddress?
         if action == .delegateStake {
             let trimmedVote = voteAccountText.trimmingCharacters(in: .whitespaces)
@@ -112,6 +112,7 @@ struct QuoteView: View {
                 amountSOL: amountText.trimmingCharacters(in: .whitespaces),
                 source: source,
                 destination: destination,
+                stakeAccount: action == .withdrawStake ? target : nil,
                 voteAccount: voteAccount
             )
             await flow.review(intent)

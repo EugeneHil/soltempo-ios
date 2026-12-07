@@ -57,15 +57,15 @@ enum StakeMessageAssembler {
         }
         // The wallet's address is embedded in create and initialize data, so
         // it must decode before any bytes are produced.
-        guard Base58.decode(intent.source.value) != nil else {
-            throw QuoteError.incompleteIntent("The wallet address is not valid base58.")
+        guard Base58.decode(intent.source.value)?.count == 32 else {
+            throw QuoteError.incompleteIntent("The wallet address is not a 32-byte base58 value.")
         }
         for instruction in instructions {
-            if Base58.decode(instruction.programId.value) == nil {
+            if Base58.decode(instruction.programId.value)?.count != 32 {
                 throw QuoteError.incompleteIntent("The program address is not valid base58.")
             }
-            for account in instruction.accounts where Base58.decode(account.address.value) == nil {
-                throw QuoteError.incompleteIntent("The address \(account.address.value) is not valid base58.")
+            for account in instruction.accounts where Base58.decode(account.address.value)?.count != 32 {
+                throw QuoteError.incompleteIntent("The address \(account.address.value) is not a 32-byte base58 value.")
             }
         }
 

@@ -100,7 +100,7 @@ struct WalletView: View {
                 .font(DesignTokens.sectionTitleFont)
             Text("Type the twelve English words of your backup phrase, separated by spaces.")
                 .font(DesignTokens.bodyFont)
-            TextField("twelve words", text: $model.recoveryInput)
+            SecureField("twelve words", text: $model.recoveryInput)
                 .textFieldStyle(.roundedBorder)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()

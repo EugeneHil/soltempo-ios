@@ -77,11 +77,11 @@ private func role(_ address: WalletAddress, writable: Bool, signer: Bool) -> Sta
 private func initializedAccountData() -> Data {
     var data = leU32(1)
     data.append(leU64(2_282_880)) // rent-exempt reserve
+    data.append(contentsOf: walletBytes) // staker
+    data.append(contentsOf: walletBytes) // withdrawer
     data.append(leI64(0)) // lockup timestamp
     data.append(leU64(0)) // lockup epoch
     data.append(contentsOf: [UInt8](repeating: 0, count: 32)) // custodian
-    data.append(contentsOf: walletBytes) // staker
-    data.append(contentsOf: walletBytes) // withdrawer
     return data
 }
 

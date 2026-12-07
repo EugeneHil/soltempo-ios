@@ -8,7 +8,7 @@ import os
 /// the published recovery vector address; it is never funded by these tests.
 private let sourceAddress = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
 private let destinationAddress = "Gr8Zs6CuR8trZ5eD8innhZKBU4p5DToXicfu2tPRsJXZ"
-private let voteAccountAddress = "Stk1111111111111111111111111111111111111"
+private let voteAccountAddress = "5KporntzQkHiVMKxnFuUGcwPKhtVdhaFkneEkhnoZi1U"
 private let defaultAmountSOL = "2"
 private let defaultAmountLamports: UInt64 = 2_000_000_000
 private let defaultFeeLamports: UInt64 = 5_000
@@ -187,6 +187,24 @@ struct TransactionQuoteTests {
         let quote = try await quoter.quote(makeIntent())
 
         #expect(quote.balanceLamports == defaultFeeLamports)
+        #expect(wallet.requestCount == 0)
+    }
+
+    @Test("An address must decode to exactly 32 bytes")
+    func shortBase58AccountIsRejected() async throws {
+        let rpc = FakeRPC()
+        let wallet = CountingWallet()
+        let quoter = TransactionQuoter(rpc: rpc, wallet: wallet)
+        let intent = TransactionIntent(
+            action: .deactivateStake,
+            amountLamports: 0,
+            source: WalletAddress(sourceAddress),
+            destination: WalletAddress("111")
+        )
+
+        await #expect(throws: QuoteError.incompleteIntent("The address 111 is not a 32-byte base58 value.")) {
+            try await quoter.quote(intent)
+        }
         #expect(wallet.requestCount == 0)
     }
 

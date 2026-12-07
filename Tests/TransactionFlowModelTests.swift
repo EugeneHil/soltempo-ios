@@ -170,15 +170,9 @@ struct TransactionFlowModelTests {
         )
     }
 
-    private func makeQuote(intent: TransactionIntent, blockhash: String = defaultBlockhash) -> TransactionQuote {
-        TransactionQuote(
-            intent: intent,
-            feeLamports: defaultFeeLamports,
-            balanceLamports: defaultBalanceLamports,
-            recentBlockhash: blockhash,
-            lastValidBlockHeight: defaultLastValidBlockHeight,
-            messageData: (try? StakeMessageAssembler.assemble(intent: intent, recentBlockhash: blockhash)) ?? Data()
-        )
+    private func review(_ intent: TransactionIntent, in model: TransactionFlowModel) async throws -> TransactionQuote {
+        await model.review(intent)
+        return try #require(model.draftQuote)
     }
 
     private func makeModel()
@@ -199,7 +193,8 @@ struct TransactionFlowModelTests {
         let (model, wallet, sender, store, _) = makeModel()
         let intent = try makeIntent()
 
-        await model.approve(makeQuote(intent: intent))
+        let quote = try await review(intent, in: model)
+        await model.approve(quote)
 
         #expect(model.receipt == Receipt(intent: intent, signature: Signature(bytes: Data(repeating: 0x5A, count: 64)), state: .pending))
         #expect(model.errorMessage == nil)
@@ -212,9 +207,10 @@ struct TransactionFlowModelTests {
     func approvingABlockedIntentSurfacesAnError() async throws {
         let (model, wallet, _, store, _) = makeModel()
         let intent = try makeIntent()
-        await model.approve(makeQuote(intent: intent))
+        let quote = try await review(intent, in: model)
+        await model.approve(quote)
 
-        await model.approve(makeQuote(intent: intent, blockhash: "Cs8KY3PiWrCMAytMsBRQo8EdGbticVtdvufLnb2UhXh"))
+        await model.approve(quote)
 
         #expect(model.errorMessage != nil)
         #expect(try store.records().count == 1)
@@ -225,7 +221,8 @@ struct TransactionFlowModelTests {
     func reconcilingClosesJournaledConfirmations() async throws {
         let (model, wallet, sender, store, _) = makeModel()
         let intent = try makeIntent()
-        await model.approve(makeQuote(intent: intent))
+        let quote = try await review(intent, in: model)
+        await model.approve(quote)
         #expect(try store.records().count == 1)
 
         sender.setStatus(.confirmed)
@@ -241,7 +238,8 @@ struct TransactionFlowModelTests {
     func reconcilingKeepsUndecidedRecordsPending() async throws {
         let (model, _, sender, store, _) = makeModel()
         let intent = try makeIntent()
-        await model.approve(makeQuote(intent: intent))
+        let quote = try await review(intent, in: model)
+        await model.approve(quote)
 
         sender.setStatus(.notFound)
         sender.setHeight(defaultLastValidBlockHeight - 1)
@@ -304,6 +302,11 @@ struct TransactionFlowModelTests {
         let firstIntent = try makeIntent()
         await model.review(firstIntent)
         let staleQuote = try #require(model.draftQuote)
+
+        model.invalidateReview()
+        await model.approve(staleQuote)
+        #expect(wallet.requestCount == 0)
+        #expect(model.draftQuote == nil)
 
         let secondIntent = try makeIntent(action: .deactivateStake)
         await model.review(secondIntent)

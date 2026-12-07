@@ -9,6 +9,7 @@ import WalletCore
 final class TransactionFlowModel {
     private let quoter: TransactionQuoter
     private let coordinator: TransactionCoordinator
+    private var reviewRevision = 0
 
     /// The receipt of the latest approval, when one succeeded.
     private(set) var receipt: Receipt?
@@ -39,23 +40,33 @@ final class TransactionFlowModel {
     /// owner's own wallet and are rejected before any network access; Devnet
     /// quote failures surface as actionable review messages without a draft.
     func review(_ intent: TransactionIntent) async {
-        errorMessage = nil
+        invalidateReview()
+        let revision = reviewRevision
         receipt = nil
         do {
             let owner = try await quoter.activeAddress()
+            guard revision == reviewRevision else { return }
             if intent.action == .withdrawStake && intent.destination != owner {
                 errorMessage = "Withdrawals may only target your own wallet."
                 draftQuote = nil
                 return
             }
-            draftQuote = try await quoter.quote(intent)
+            let quote = try await quoter.quote(intent)
+            guard revision == reviewRevision else { return }
+            draftQuote = quote
         } catch let error as QuoteError {
-            draftQuote = nil
+            guard revision == reviewRevision else { return }
             errorMessage = Self.reviewMessage(for: error)
         } catch {
-            draftQuote = nil
+            guard revision == reviewRevision else { return }
             errorMessage = "Review failed: \(error)"
         }
+    }
+
+    func invalidateReview() {
+        reviewRevision &+= 1
+        draftQuote = nil
+        errorMessage = nil
     }
 
     /// Approves the quote under review. Approving a quote that is no longer
@@ -64,7 +75,7 @@ final class TransactionFlowModel {
     /// staged transient signer that generated the new stake account address.
     func approve(_ quote: TransactionQuote, transientSigner: SigningKey? = nil) async {
         errorMessage = nil
-        if let draft = draftQuote, quote != draft {
+        guard quote == draftQuote else {
             errorMessage = "The reviewed operation changed. Review it again before approving."
             return
         }
