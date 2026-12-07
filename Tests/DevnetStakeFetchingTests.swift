@@ -38,7 +38,7 @@ struct DevnetStakeFetchingTests {
             destination: StakeFixture.withdrawer,
             stakeAccount: StakeFixture.custodian
         )
-        let hasRemainingBalance = OSAllocatedUnfairLock(initialState: true)
+        let accountResponse = OSAllocatedUnfairLock(initialState: #"{"lamports":844600}"#)
         MockURLProtocol.setHandler { _, requestBody in
             let request = try #require(requestBody)
             let payload = try #require(JSONSerialization.jsonObject(with: request) as? [String: Any])
@@ -52,7 +52,7 @@ struct DevnetStakeFetchingTests {
             let accounts = try #require(options["accounts"] as? [String: Any])
             #expect(accounts["addresses"] as? [String] == [StakeFixture.custodian.value])
             #expect(options["sigVerify"] as? Bool == false)
-            let account = hasRemainingBalance.withLock { $0 } ? #"{"lamports":844600}"# : "null"
+            let account = accountResponse.withLock { $0 }
             let result = #"{"jsonrpc":"2.0","result":{"value":{"err":null,"accounts":[\#(account)]}},"id":1}"#
             return (200, Data(result.utf8))
         }
@@ -60,7 +60,17 @@ struct DevnetStakeFetchingTests {
         let remaining = try await rpc.fullWithdrawalFailure(for: intent)
         #expect(remaining != nil)
 
-        hasRemainingBalance.withLock { $0 = false }
+        accountResponse.withLock { $0 = #"{"lamports":false}"# }
+        await #expect(throws: DevnetRPCError.malformedResponse("simulateTransaction account has no unsigned lamport balance")) {
+            _ = try await rpc.fullWithdrawalFailure(for: intent)
+        }
+
+        accountResponse.withLock { $0 = #"{"lamports":0.5}"# }
+        await #expect(throws: DevnetRPCError.malformedResponse("simulateTransaction account has no unsigned lamport balance")) {
+            _ = try await rpc.fullWithdrawalFailure(for: intent)
+        }
+
+        accountResponse.withLock { $0 = "null" }
         let closed = try await rpc.fullWithdrawalFailure(for: intent)
         #expect(closed == nil)
     }

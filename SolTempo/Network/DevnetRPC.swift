@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 import WalletCore
 
@@ -155,7 +156,11 @@ struct DevnetRPC: DevnetRPCSending {
         switch check {
         case .fullWithdrawal:
             if returned is NSNull { return success }
-            let balance = try scalarValue(from: returned, field: "lamports", method: "simulateTransaction account")
+            guard let account = returned as? [String: Any], let lamports = account["lamports"] as? NSNumber,
+                  CFGetTypeID(lamports) != CFBooleanGetTypeID(),
+                  let balance = UInt64(lamports.stringValue) else {
+                throw DevnetRPCError.malformedResponse("simulateTransaction account has no unsigned lamport balance")
+            }
             return balance == 0 ? success : SimulatedTransaction(
                 failed: true,
                 errorMessage: "The stake balance changed. Refresh to check the full withdrawal again."
