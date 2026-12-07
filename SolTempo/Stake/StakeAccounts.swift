@@ -25,6 +25,10 @@ protocol StakeAccountFetching: Sendable {
     func currentEpoch() async throws -> UInt64
     /// The serialized stake accounts naming the authority as staker or withdrawer.
     func stakeAccounts(for authority: WalletAddress) async throws -> [RawStakeAccount]
+    /// The network's current rent-exempt reserve for a native stake account.
+    func currentStakeRentExemptReserve() async throws -> UInt64
+    /// Returns the reason the chain could not confirm a full withdrawal, or nil on success.
+    func fullWithdrawalFailure(for intent: TransactionIntent) async throws -> String?
 }
 
 /// Reads stake positions for a wallet.
@@ -51,6 +55,81 @@ struct StakeAccounts {
                 observedSlot: raw.observedSlot,
                 lamports: raw.lamports
             )
+        }
+    }
+
+    func actions(for positions: [StakePosition], wallet: WalletAddress) async -> [StakeActionAvailability] {
+        var actions: [StakeActionAvailability] = []
+        for position in positions {
+            for action in StakePolicy.actions(for: [position], wallet: wallet) {
+                guard action.kind == .withdraw, position.withdrawer == wallet,
+                      action.available || position.delegation?.deactivationEpoch == position.observedEpoch else {
+                    actions.append(action)
+                    continue
+                }
+                let failure: String?
+                do {
+                    let intent = try StakeInstructions.makeIntent(for: .withdraw, position: position)
+                    failure = try await fetcher.fullWithdrawalFailure(for: intent)
+                } catch {
+                    failure = "Devnet could not verify the full withdrawal. Refresh and try again."
+                }
+                actions.append(StakeActionAvailability(
+                    kind: .withdraw,
+                    position: action.position,
+                    available: failure == nil,
+                    unavailableReason: failure
+                ))
+            }
+        }
+        return actions
+    }
+
+    func intent(
+        for action: StakeActionKind,
+        position: StakePosition,
+        voter: WalletAddress?
+    ) async throws -> TransactionIntent {
+        let currentRent = action == .delegate ? try await fetcher.currentStakeRentExemptReserve() : nil
+        return try StakeInstructions.makeIntent(
+            for: action,
+            position: position,
+            voter: voter,
+            currentRentExemptReserve: currentRent
+        )
+    }
+
+    func manualIntent(
+        action: TransactionIntent.Action,
+        wallet: WalletAddress,
+        stakeAccount: WalletAddress,
+        voteAccount: WalletAddress? = nil,
+        withdrawalAmountSOL: String = ""
+    ) async throws -> TransactionIntent {
+        switch action {
+        case .withdrawStake:
+            return try TransactionIntent(
+                action: .withdrawStake,
+                amountSOL: withdrawalAmountSOL,
+                source: wallet,
+                destination: wallet,
+                stakeAccount: stakeAccount
+            )
+        case .delegateStake, .deactivateStake:
+            let positions = try await list(for: wallet)
+            guard let position = positions.first(where: { $0.address == stakeAccount && $0.staker == wallet }) else {
+                throw QuoteError.incompleteIntent("Enter a stake account for which your wallet is the staker.")
+            }
+            if action == .delegateStake, position.delegation != nil {
+                throw QuoteError.incompleteIntent("Select an initialized stake account that has never been delegated.")
+            }
+            return try await intent(
+                for: action == .delegateStake ? .delegate : .deactivate,
+                position: position,
+                voter: voteAccount
+            )
+        case .createStake:
+            throw QuoteError.incompleteIntent("Use the stake positions screen to create an account.")
         }
     }
 }

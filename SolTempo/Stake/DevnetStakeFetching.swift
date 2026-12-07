@@ -15,6 +15,15 @@ extension DevnetRPC: StakeAccountFetching {
         return try scalarValue(from: result, field: "epoch", method: "getEpochInfo")
     }
 
+    func currentStakeRentExemptReserve() async throws -> UInt64 {
+        let method = "getMinimumBalanceForRentExemption"
+        let result = try await callRPC(method: method, params: [
+            StakeInstructions.stakeAccountSpace,
+            ["commitment": "confirmed"],
+        ])
+        return try scalarValue(from: result, field: nil, method: method)
+    }
+
     func stakeAccounts(for authority: WalletAddress) async throws -> [RawStakeAccount] {
         async let staker = stakeAccounts(for: authority, matchingOffset: StakeAccountDecoder.stakerOffset)
         async let withdrawer = stakeAccounts(for: authority, matchingOffset: StakeAccountDecoder.withdrawerOffset)

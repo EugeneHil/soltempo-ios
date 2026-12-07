@@ -182,7 +182,7 @@ struct StakeViewModelTests {
         await model.refresh()
         let position = try #require(model.positions.first)
 
-        let intent = try model.intent(for: .delegate, position: position, voter: voteAccount)
+        let intent = try await model.intent(for: .delegate, position: position, voter: voteAccount)
         #expect(intent.action == .delegateStake)
         #expect(intent.amountLamports == 3_000_000_000)
         #expect(intent.source == wallet)
@@ -230,7 +230,7 @@ struct StakeViewModelTests {
         await model.refresh()
         let position = try #require(model.positions.first)
 
-        let intent = try model.intent(for: .delegate, position: position, voter: voteAccount)
+        let intent = try await model.intent(for: .delegate, position: position, voter: voteAccount)
 
         #expect(intent.amountLamports == 3_000_000_000)
     }

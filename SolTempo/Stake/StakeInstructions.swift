@@ -39,6 +39,19 @@ enum StakeIntentError: Error, Equatable {
     case missingVoteAccount
     /// Deactivation was requested for an account with no delegation.
     case missingDelegation
+
+    var message: String {
+        switch self {
+        case .insufficientRentReserve(let needed, let offered):
+            "Insufficient funding: a stake account needs at least \(needed) lamports of rent-exempt reserve; the entry covers \(offered)."
+        case .belowMinimumDelegation(let minimum, let offered):
+            "Below the native minimum delegation: \(minimum) lamports are required; this position stakes \(offered)."
+        case .missingVoteAccount:
+            "Enter the validator's vote account address to delegate."
+        case .missingDelegation:
+            "This account was never delegated, so there is nothing to deactivate."
+        }
+    }
 }
 
 /// Builds native stake program instructions and the review intents that bind
@@ -174,12 +187,14 @@ enum StakeInstructions {
     static func makeIntent(
         for action: StakeActionKind,
         position: StakePosition,
-        voter: WalletAddress? = nil
+        voter: WalletAddress? = nil,
+        currentRentExemptReserve: UInt64? = nil
     ) throws -> TransactionIntent {
         switch action {
         case .delegate:
             guard let voter else { throw StakeIntentError.missingVoteAccount }
-            let reserve = max(position.rentExemptReserveLamports, rentExemptReserveLamports)
+            let reserve = currentRentExemptReserve
+                ?? max(position.rentExemptReserveLamports, rentExemptReserveLamports)
             guard position.balanceLamports >= reserve else {
                 throw StakeIntentError.insufficientRentReserve(needed: reserve, offered: position.balanceLamports)
             }

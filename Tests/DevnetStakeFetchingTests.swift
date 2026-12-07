@@ -28,6 +28,43 @@ struct DevnetStakeFetchingTests {
         #expect(epoch == 777)
     }
 
+    @Test("Successful simulation must drain the stake account to confirm full withdrawal")
+    func fullWithdrawalMustDrainTheStakeAccount() async throws {
+        let rpc = try makeMockedRPC()
+        let intent = TransactionIntent(
+            action: .withdrawStake,
+            amountLamports: 2_282_880,
+            source: StakeFixture.withdrawer,
+            destination: StakeFixture.withdrawer,
+            stakeAccount: StakeFixture.custodian
+        )
+        let hasRemainingBalance = OSAllocatedUnfairLock(initialState: true)
+        MockURLProtocol.setHandler { _, requestBody in
+            let request = try #require(requestBody)
+            let payload = try #require(JSONSerialization.jsonObject(with: request) as? [String: Any])
+            if payload["method"] as? String == "getLatestBlockhash" {
+                let result = #"{"jsonrpc":"2.0","result":{"value":{"blockhash":"52Y2w7NXvFk4zUsVGXaq3ai8xBVNV8FX7aME2Vpz2tH","lastValidBlockHeight":1000}},"id":1}"#
+                return (200, Data(result.utf8))
+            }
+            #expect(payload["method"] as? String == "simulateTransaction")
+            let params = try #require(payload["params"] as? [Any])
+            let options = try #require(params.last as? [String: Any])
+            let accounts = try #require(options["accounts"] as? [String: Any])
+            #expect(accounts["addresses"] as? [String] == [StakeFixture.custodian.value])
+            #expect(options["sigVerify"] as? Bool == false)
+            let account = hasRemainingBalance.withLock { $0 } ? #"{"lamports":844600}"# : "null"
+            let result = #"{"jsonrpc":"2.0","result":{"value":{"err":null,"accounts":[\#(account)]}},"id":1}"#
+            return (200, Data(result.utf8))
+        }
+
+        let remaining = try await rpc.fullWithdrawalFailure(for: intent)
+        #expect(remaining != nil)
+
+        hasRemainingBalance.withLock { $0 = false }
+        let closed = try await rpc.fullWithdrawalFailure(for: intent)
+        #expect(closed == nil)
+    }
+
     @Test("stakeAccounts queries both authority offsets and deduplicates results")
     func stakeAccountsQueriesBothAuthorities() async throws {
         let rpc = try makeMockedRPC()

@@ -113,7 +113,7 @@ struct StakeView: View {
             Text(position.address.value)
                 .font(DesignTokens.monospacedValueFont)
                 .textSelection(.enabled)
-            Text("\(Self.activationLabel(position.activation)) · balance \(Self.decimalSOL(position.balanceLamports)) SOL")
+            Text("Activation estimate: \(Self.activationLabel(position.activation)) · balance \(Self.decimalSOL(position.balanceLamports)) SOL")
                 .font(DesignTokens.captionFont)
 
             let rows = model.availability(for: position)
@@ -155,7 +155,7 @@ struct StakeView: View {
             let intent = try model.createIntent(fundingSOL: fundingText.trimmingCharacters(in: .whitespaces))
             await flow.review(intent)
         } catch let error as StakeIntentError {
-            inputError = Self.createMessage(for: error)
+            inputError = error.message
         } catch {
             inputError = "Could not compose the creation: \(error)"
         }
@@ -163,14 +163,9 @@ struct StakeView: View {
 
     private func review(position: StakePosition, action: StakeActionKind) async {
         inputError = nil
-        do {
-            let voter = action == .delegate ? Self.parsedVoteAccount(voteAccountText) : nil
-            let intent = try model.intent(for: action, position: position, voter: voter)
-            await flow.review(intent)
-        } catch let error as StakeIntentError {
-            inputError = Self.createMessage(for: error)
-        } catch {
-            inputError = "Could not compose the operation: \(error)"
+        let voter = action == .delegate ? Self.parsedVoteAccount(voteAccountText) : nil
+        await flow.review {
+            try await model.intent(for: action, position: position, voter: voter)
         }
     }
 
@@ -180,19 +175,6 @@ struct StakeView: View {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard Base58.decode(trimmed)?.count == 32 else { return nil }
         return WalletAddress(trimmed)
-    }
-
-    private static func createMessage(for error: StakeIntentError) -> String {
-        switch error {
-        case .insufficientRentReserve(let needed, let offered):
-            "Insufficient funding: a stake account needs at least \(needed) lamports of rent-exempt reserve; the entry covers \(offered)."
-        case .belowMinimumDelegation(let minimum, let offered):
-            "Below the native minimum delegation: \(minimum) lamports are required; this position stakes \(offered)."
-        case .missingVoteAccount:
-            "Enter the validator's vote account address to delegate."
-        case .missingDelegation:
-            "This account was never delegated, so there is nothing to deactivate."
-        }
     }
 
     private static func activationLabel(_ activation: StakeActivation) -> String {

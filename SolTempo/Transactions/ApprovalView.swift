@@ -19,7 +19,8 @@ struct ApprovalView: View {
                 .font(DesignTokens.captionFont)
 
             row("Operation", quote.intent.action.rawValue)
-            row("Amount", "\(Self.decimalSOL(fromLamports: quote.intent.amountLamports)) SOL")
+            let amountIsObserved = quote.intent.action == .delegateStake || quote.intent.action == .deactivateStake
+            row(amountIsObserved ? "Observed stake amount" : "Amount", "\(Self.decimalSOL(fromLamports: quote.intent.amountLamports)) SOL")
             row("Message fee", "\(Self.decimalSOL(fromLamports: quote.feeLamports)) SOL")
             row("Available balance", "\(Self.decimalSOL(fromLamports: quote.balanceLamports)) SOL")
             row("Wallet", quote.intent.source.value)

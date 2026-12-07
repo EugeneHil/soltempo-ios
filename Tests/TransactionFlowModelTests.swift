@@ -324,4 +324,18 @@ struct TransactionFlowModelTests {
         #expect(model.receipt == Receipt(intent: secondIntent, signature: Signature(bytes: Data(repeating: 0x5A, count: 64)), state: .pending))
         #expect(wallet.requestCount == 1)
     }
+
+    @Test("Editing the form during stake amount lookup discards the prepared intent")
+    func editingDuringIntentPreparationDiscardsTheIntent() async throws {
+        let (model, _, _, _, rpc) = makeModel()
+        let intent = try makeIntent()
+
+        await model.review {
+            model.invalidateReview()
+            return intent
+        }
+
+        #expect(model.draftQuote == nil)
+        #expect(rpc.genesisCallCount == 0)
+    }
 }

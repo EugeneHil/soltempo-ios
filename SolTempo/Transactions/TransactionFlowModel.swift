@@ -40,10 +40,17 @@ final class TransactionFlowModel {
     /// owner's own wallet and are rejected before any network access; Devnet
     /// quote failures surface as actionable review messages without a draft.
     func review(_ intent: TransactionIntent) async {
+        await review { intent }
+    }
+
+    /// Binds asynchronous intent preparation to the same revision as the quote.
+    func review(_ prepare: @MainActor () async throws -> TransactionIntent) async {
         invalidateReview()
         let revision = reviewRevision
         receipt = nil
         do {
+            let intent = try await prepare()
+            guard revision == reviewRevision else { return }
             let owner = try await quoter.activeAddress()
             guard revision == reviewRevision else { return }
             if intent.action == .withdrawStake && intent.destination != owner {
@@ -57,6 +64,12 @@ final class TransactionFlowModel {
         } catch let error as QuoteError {
             guard revision == reviewRevision else { return }
             errorMessage = Self.reviewMessage(for: error)
+        } catch let error as StakeIntentError {
+            guard revision == reviewRevision else { return }
+            errorMessage = error.message
+        } catch let error as SOLAmountError {
+            guard revision == reviewRevision else { return }
+            errorMessage = Self.reviewMessage(for: .amountInvalid(error))
         } catch {
             guard revision == reviewRevision else { return }
             errorMessage = "Review failed: \(error)"

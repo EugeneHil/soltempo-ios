@@ -99,22 +99,59 @@ struct DevnetRPC: DevnetRPCSending {
     }
 
     func simulate(_ message: Data) async throws -> SimulatedTransaction {
+        try await simulate(message, returningAccount: nil).outcome
+    }
+
+    func fullWithdrawalFailure(for intent: TransactionIntent) async throws -> String? {
+        guard intent.action == .withdrawStake, let stakeAccount = intent.stakeAccount else {
+            throw QuoteError.incompleteIntent("A full withdrawal needs its stake account.")
+        }
+        let blockhash = try await latestBlockhash()
+        let message = try StakeMessageAssembler.assemble(intent: intent, recentBlockhash: blockhash.blockhash)
+        let simulation = try await simulate(message, returningAccount: stakeAccount)
+        if simulation.outcome.failed {
+            let reason = simulation.outcome.errorMessage ?? "The transaction failed."
+            return "Devnet rejected the full withdrawal: \(reason)"
+        }
+        if simulation.accountBalance != 0 {
+            return "The stake balance changed. Refresh to check the full withdrawal again."
+        }
+        return nil
+    }
+
+    private func simulate(
+        _ message: Data,
+        returningAccount account: WalletAddress?
+    ) async throws -> (outcome: SimulatedTransaction, accountBalance: UInt64?) {
         guard let count = message.first, count > 0, count < 128 else {
             throw DevnetRPCError.malformedResponse("Invalid legacy message signature count")
         }
         let transaction = Data([count]) + Data(repeating: 0, count: Int(count) * 64) + message
+        var options: [String: Any] = ["encoding": "base64", "sigVerify": false, "commitment": "confirmed"]
+        if let account {
+            options["accounts"] = ["addresses": [account.value], "encoding": "base64"] as [String: Any]
+        }
         let result = try await callRPC(
             method: "simulateTransaction",
-            params: [transaction.base64EncodedString(), ["encoding": "base64", "sigVerify": false, "commitment": "confirmed"]]
+            params: [transaction.base64EncodedString(), options]
         )
         guard let dict = result as? [String: Any], let value = dict["value"] as? [String: Any] else {
             throw DevnetRPCError.malformedResponse("simulateTransaction result has no value object")
         }
-        let err = value["err"]
-        if err == nil || err is NSNull {
-            return SimulatedTransaction(failed: false, errorMessage: nil)
+        guard let err = value["err"] else {
+            throw DevnetRPCError.malformedResponse("simulateTransaction value has no err field")
         }
-        return SimulatedTransaction(failed: true, errorMessage: "\(err.map(String.init(describing:)) ?? "failed")")
+        if !(err is NSNull) {
+            return (SimulatedTransaction(failed: true, errorMessage: String(describing: err)), nil)
+        }
+        let success = SimulatedTransaction(failed: false, errorMessage: nil)
+        guard account != nil else { return (success, nil) }
+        guard let accounts = value["accounts"] as? [Any], accounts.count == 1, let returned = accounts.first else {
+            throw DevnetRPCError.malformedResponse("simulateTransaction did not return the requested account")
+        }
+        if returned is NSNull { return (success, 0) }
+        let balance = try scalarValue(from: returned, field: "lamports", method: "simulateTransaction account")
+        return (success, balance)
     }
 
     func currentBlockHeight() async throws -> UInt64 {
