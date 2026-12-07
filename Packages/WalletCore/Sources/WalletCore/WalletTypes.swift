@@ -1,6 +1,6 @@
 import Foundation
 
-/// A Solana address: base58 of the SHA-256 digest of an Ed25519 public key.
+/// A Solana address: a base58-encoded 32-byte account address.
 public struct WalletAddress: Sendable, Equatable, Hashable, Codable, CustomStringConvertible {
     public let value: String
 

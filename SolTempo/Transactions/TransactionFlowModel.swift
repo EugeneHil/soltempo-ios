@@ -16,6 +16,7 @@ final class TransactionFlowModel {
     private(set) var draftQuote: TransactionQuote?
     /// Receipts closed by reconciliation, in reconciliation order.
     private(set) var closedReceipts: [Receipt] = []
+    private(set) var pendingReceipts: [Receipt] = []
     private(set) var errorMessage: String?
 
     init(quoter: TransactionQuoter, coordinator: TransactionCoordinator) {
@@ -28,6 +29,10 @@ final class TransactionFlowModel {
     func reconcile() async {
         await coordinator.reconcile()
         closedReceipts = await coordinator.closedReceipts()
+        await refreshPendingReceipts()
+        if let current = receipt {
+            receipt = (closedReceipts + pendingReceipts).last { $0.signature == current.signature } ?? current
+        }
     }
 
     /// Reviews an intent into a bindable quote. Withdrawals must target the
@@ -35,6 +40,7 @@ final class TransactionFlowModel {
     /// quote failures surface as actionable review messages without a draft.
     func review(_ intent: TransactionIntent) async {
         errorMessage = nil
+        receipt = nil
         do {
             let owner = try await quoter.activeAddress()
             if intent.action == .withdrawStake && intent.destination != owner {
@@ -64,6 +70,7 @@ final class TransactionFlowModel {
         }
         do {
             receipt = try await coordinator.approve(quote, transientSigner: transientSigner)
+            await refreshPendingReceipts()
         } catch {
             if case ApprovalError.blockedByUnresolvedIntent = error {
                 errorMessage = "This operation is already awaiting its outcome; its original receipt stays open."
@@ -74,6 +81,12 @@ final class TransactionFlowModel {
             } else {
                 errorMessage = "Approval failed: \(error)"
             }
+        }
+    }
+
+    private func refreshPendingReceipts() async {
+        if let pending = try? await coordinator.pendingReceipts() {
+            pendingReceipts = pending
         }
     }
 
@@ -89,7 +102,7 @@ final class TransactionFlowModel {
         case .incompleteIntent(let reason):
             "This operation is incomplete: \(reason)"
         case .insufficientFunds(let needed, let available):
-            "Insufficient funds: the operation needs \(needed) lamports plus fee; the wallet holds \(available)."
+            "Insufficient funds: the wallet needs \(needed) lamports including fees and holds \(available)."
         case .simulationFailed(let reason):
             "Simulation rejected the operation: \(reason)"
         case .expiredBlockhash:

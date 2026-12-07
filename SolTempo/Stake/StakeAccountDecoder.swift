@@ -11,18 +11,20 @@ enum StakeDecodeError: Error, Equatable {
 ///
 /// Wire layout (Solana stake program, bincode, little-endian):
 /// - variant: u32 — 0 uninitialized, 1 initialized, 2 stake
-/// - meta (variants 1 and 2): rent_exempt_reserve u64, lockup { unix_timestamp
-///   i64, epoch u64, custodian Pubkey }, authorized { staker Pubkey,
-///   withdrawer Pubkey }
-/// - stake (variant 2): flags u8, delegation { voter Pubkey, stake u64,
-///   activation_epoch u64, deactivation_epoch u64 }, credits_observed u64
+/// - meta (variants 1 and 2): rent_exempt_reserve u64, authorized {
+///   staker Pubkey, withdrawer Pubkey }, lockup { unix_timestamp i64,
+///   epoch u64, custodian Pubkey }
+/// - stake (variant 2): delegation { voter Pubkey, stake u64,
+///   activation_epoch u64, deactivation_epoch u64, legacy rate f64 },
+///   credits_observed u64, then stake flags u8
 ///
 /// A `deactivation_epoch` of `UInt64.max` decodes to nil. Uninitialized
 /// accounts decode to nil: they are not positions.
 enum StakeAccountDecoder {
     /// The fixed-size meta section after the u32 variant: rent reserve 8,
-    /// lockup 48, staker 32, withdrawer 32.
+    /// staker 32, withdrawer 32, lockup 48.
     private static let metaSize = 120
+    static let withdrawerOffset = 44
 
     /// Decodes one account observed at `observedEpoch`, or nil when the
     /// account is uninitialized. `lamports` is the account's observed
@@ -41,21 +43,21 @@ enum StakeAccountDecoder {
         guard variant == 1 || variant == 2 else {
             throw StakeDecodeError.unknownVariant(variant)
         }
-        let minimum = 4 + metaSize + (variant == 2 ? 65 : 0)
+        let minimum = 4 + metaSize + (variant == 2 ? 73 : 0)
         guard bytes.count >= minimum else { throw StakeDecodeError.tooShort(bytes.count) }
 
         var offset = 4
         let rentExemptReserve = u64(bytes, offset)
         offset += 8
+        let staker = WalletAddress(Base58.encode(Data(bytes[offset..<(offset + 32)])))
+        offset += 32
+        let withdrawer = WalletAddress(Base58.encode(Data(bytes[offset..<(offset + 32)])))
+        offset += 32
         let lockupTimestamp = i64(bytes, offset)
         offset += 8
         let lockupEpoch = u64(bytes, offset)
         offset += 8
         let custodianBytes = Array(bytes[offset..<(offset + 32)])
-        offset += 32
-        let staker = WalletAddress(Base58.encode(Data(bytes[offset..<(offset + 32)])))
-        offset += 32
-        let withdrawer = WalletAddress(Base58.encode(Data(bytes[offset..<(offset + 32)])))
         offset += 32
 
         // An all-zero lockup block means no lockup is configured.
@@ -68,7 +70,6 @@ enum StakeAccountDecoder {
 
         var delegation: StakeDelegation?
         if variant == 2 {
-            offset += 1 // stake flags
             let voter = WalletAddress(Base58.encode(Data(bytes[offset..<(offset + 32)])))
             offset += 32
             let stake = u64(bytes, offset)

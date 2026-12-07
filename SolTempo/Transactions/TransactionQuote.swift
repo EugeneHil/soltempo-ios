@@ -81,6 +81,9 @@ enum StakeMessageAssembler {
                 roles[address] = (isWritable, isSigner)
             }
         }
+        // The fee payer signs first and must be writable even when its
+        // instruction role is read-only.
+        fold(intent.source, writable: true, signer: true)
         for instruction in instructions {
             for account in instruction.accounts {
                 fold(account.address, writable: account.writable, signer: account.signer)
@@ -193,7 +196,8 @@ actor TransactionQuoter {
     /// Reviews an intent against Devnet: cluster identity, balance, exact
     /// message fee, simulation and blockhash freshness. Every failure keeps
     /// approval disabled until a fresh quote passes the same checks.
-    func quote(_ intent: TransactionIntent) async throws -> TransactionQuote {        let genesis = try await rpc.genesisHash()
+    func quote(_ intent: TransactionIntent) async throws -> TransactionQuote {
+        let genesis = try await rpc.genesisHash()
         guard genesis == DevnetRPC.devnetGenesisHash else {
             throw QuoteError.clusterMismatch(observed: genesis)
         }
@@ -203,9 +207,10 @@ actor TransactionQuoter {
         guard let fee = try await rpc.feeForMessage(message) else {
             throw QuoteError.feeUnavailable
         }
-        let overflow = intent.amountLamports.addingReportingOverflow(fee)
+        let funding = intent.action == .createStake ? intent.amountLamports : 0
+        let overflow = funding.addingReportingOverflow(fee)
         let required = overflow.overflow ? UInt64.max : overflow.partialValue
-        guard balance >= required else {
+        guard !overflow.overflow, balance >= required else {
             throw QuoteError.insufficientFunds(needed: required, available: balance)
         }
         let simulation = try await rpc.simulate(message)

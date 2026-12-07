@@ -17,14 +17,14 @@ private let defaultLastValidBlockHeight: UInt64 = 1_000
 private final class CountingWallet: WalletSigning, @unchecked Sendable {
     private struct State {
         var count = 0
-        var signature: Signature = Signature(bytes: Data([0x5A]))
+        var signature: Signature = Signature(bytes: Data(repeating: 0x5A, count: 64))
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
 
     /// Makes subsequent signatures distinct from earlier ones.
     func rotateSignature() {
-        state.withLock { $0.signature = Signature(bytes: $0.signature.bytes + Data([0x5A])) }
+        state.withLock { $0.signature = Signature(bytes: Data(repeating: 0x5B, count: 64)) }
     }
 
     func sign(_ message: ApprovedMessage) async throws -> Signature {
@@ -295,7 +295,7 @@ struct TransactionCoordinatorTests {
         await coordinator.reconcile()
         #expect(try store.records().count == 1)
 
-        sender.setStatus(.confirmed)
+        sender.setCoverage(.found(.confirmed))
         await coordinator.reconcile()
 
         #expect(try store.records().isEmpty)

@@ -47,5 +47,10 @@ struct DevnetStakeFetchingTests {
         #expect(json.contains(StakeProgram.programId))
         #expect(json.contains(withdrawer))
         #expect(json.contains("memcmp"))
+        let payloadObject = try #require(JSONSerialization.jsonObject(with: request) as? [String: Any])
+        let params = try #require(payloadObject["params"] as? [Any])
+        let options = try #require(params.last as? [String: Any])
+        let filters = try #require(options["filters"] as? [[String: [String: Any]]])
+        #expect(filters.first?["memcmp"]?["offset"] as? Int == 44)
     }
 }

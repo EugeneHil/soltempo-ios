@@ -81,7 +81,7 @@ private final class FakeReviewRPC: DevnetRPCSending, @unchecked Sendable {
 
 private final class NoSigningWallet: WalletSigning, @unchecked Sendable {
     func sign(_ message: ApprovedMessage) async throws -> Signature {
-        Signature(bytes: Data([0x5A]))
+        Signature(bytes: Data(repeating: 0x5A, count: 64))
     }
 
     func activeAddress() async throws -> WalletAddress? { wallet }

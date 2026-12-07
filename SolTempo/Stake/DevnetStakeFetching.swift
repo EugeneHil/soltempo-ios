@@ -16,8 +16,7 @@ extension DevnetRPC: StakeAccountFetching {
     }
 
     /// Reads every stake account the authority can withdraw from: the native
-    /// stake program filtered by a memcmp on the withdrawer field (offset 92,
-    /// after the variant, rent reserve, lockup and staker).
+    /// stake program filtered by a memcmp on the withdrawer field.
     func stakeAccounts(withdraw authority: WalletAddress) async throws -> [RawStakeAccount] {
         let result = try await callRPC(
             method: "getProgramAccounts",
@@ -26,7 +25,7 @@ extension DevnetRPC: StakeAccountFetching {
                 [
                     "encoding": "base64",
                     "filters": [
-                        ["memcmp": ["offset": 92, "bytes": authority.value]],
+                        ["memcmp": ["offset": StakeAccountDecoder.withdrawerOffset, "bytes": authority.value]],
                     ],
                 ],
             ]

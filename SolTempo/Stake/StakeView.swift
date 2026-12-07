@@ -6,6 +6,7 @@ import WalletCore
 /// are listed by authority, so a recovered wallet rediscovers them.
 struct StakeView: View {
     let flow: TransactionFlowModel
+    let walletAddress: WalletAddress
 
     @State private var model: StakeViewModel
     @State private var voteAccountText = ""
@@ -14,6 +15,7 @@ struct StakeView: View {
 
     init(flow: TransactionFlowModel, walletAddress: WalletAddress) {
         self.flow = flow
+        self.walletAddress = walletAddress
         _model = State(initialValue: StakeViewModel(
             accounts: StakeAccounts(fetcher: DevnetRPC()),
             walletAddress: walletAddress
@@ -25,7 +27,16 @@ struct StakeView: View {
             VStack(alignment: .leading, spacing: DesignTokens.spacing) {
                 header
                 createSection
+                TextField("Validator vote account", text: $voteAccountText)
+                    .textFieldStyle(.roundedBorder)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                 positionsSection
+                if let inputError {
+                    Text(inputError)
+                        .font(DesignTokens.captionFont)
+                        .foregroundStyle(DesignTokens.errorColor)
+                }
                 if let draft = flow.draftQuote {
                     ApprovalView(
                         quote: draft,
@@ -35,6 +46,11 @@ struct StakeView: View {
                             Task { await flow.approve(draft, transientSigner: model.consumeCreateSigner()) }
                         }
                     )
+                }
+                ForEach((flow.pendingReceipts + flow.closedReceipts).filter {
+                    $0.intent.source == walletAddress && $0.signature != flow.receipt?.signature
+                }, id: \.signature.bytes) { receipt in
+                    SubmissionReceiptView(receipt: receipt)
                 }
             }
             .padding(DesignTokens.padding)
@@ -157,7 +173,7 @@ struct StakeView: View {
     /// entry field.
     private static func parsedVoteAccount(_ text: String) -> WalletAddress? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return nil }
+        guard Base58.decode(trimmed)?.count == 32 else { return nil }
         return WalletAddress(trimmed)
     }
 

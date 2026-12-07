@@ -52,7 +52,7 @@ struct DevnetRPCTests {
         #expect(try await rpc.status(of: testSignature) == .confirmed)
 
         MockURLProtocol.setHandler { _, _ in
-            (200, jsonRPCResponse(#"{"context":{"slot":3},"value":[{"slot":3,"err":{"InstructionError":[0,{"Custom":1}]}}]}"#))
+            (200, jsonRPCResponse(#"{"context":{"slot":3},"value":[{"slot":3,"confirmationStatus":"confirmed","err":{"InstructionError":[0,{"Custom":1}]}}]}"#))
         }
         let failure = try await rpc.status(of: testSignature)
         guard case .failed = failure else {
@@ -66,7 +66,7 @@ struct DevnetRPCTests {
         let rpc = try makeMockedRPC()
 
         MockURLProtocol.setHandler { _, _ in (200, jsonRPCResponse(#"{"context":{"slot":9},"value":[null]}"#)) }
-        #expect(try await rpc.historyCoverage(for: testSignature) == .covered)
+        #expect(try await rpc.historyCoverage(for: testSignature) == .unavailable)
         let body = try #require(MockURLProtocol.lastBody)
         let payload = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
         #expect(payload["method"] as? String == "getSignatureStatuses")
@@ -74,9 +74,31 @@ struct DevnetRPCTests {
         let options = try #require(params.last as? [String: Any])
         #expect(options["searchTransactionHistory"] as? Bool == true)
 
+        MockURLProtocol.setHandler { _, _ in
+            (200, jsonRPCResponse(#"{"context":{"slot":9},"value":[{"slot":2,"confirmationStatus":"finalized","err":null}]}"#))
+        }
+        #expect(try await rpc.historyCoverage(for: testSignature) == .found(.confirmed))
+
         MockURLProtocol.setHandler { _, _ in (500, Data("server error".utf8)) }
         await #expect(throws: DevnetRPCError.transportFailed("unexpected HTTP status 500")) {
             _ = try await rpc.historyCoverage(for: testSignature)
         }
+    }
+
+    @Test("Simulation submits a transaction envelope with empty signature slots")
+    func simulationSendsATransactionEnvelope() async throws {
+        let rpc = try makeMockedRPC()
+        MockURLProtocol.setHandler { _, _ in (200, jsonRPCResponse(#"{"value":{"err":null}}"#)) }
+        let message = Data([2, 0, 0])
+        _ = try await rpc.simulate(message)
+
+        let body = try #require(MockURLProtocol.lastBody)
+        let payload = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        let params = try #require(payload["params"] as? [Any])
+        let encoded = try #require(params.first as? String)
+        let options = try #require(params.last as? [String: Any])
+        #expect(Data(base64Encoded: encoded) == Data([2]) + Data(repeating: 0, count: 128) + message)
+        #expect(options["encoding"] as? String == "base64")
+        #expect(options["sigVerify"] as? Bool == false)
     }
 }

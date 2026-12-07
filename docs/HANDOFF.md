@@ -1,5 +1,13 @@
 # SolTempo handoff
 
+## Release review checkpoint
+
+Review of `develop` at `43b033f` against `main` at `fae3602` found release blockers. The corrective branch is `fix/ST-8-release-review`. It includes the legacy transaction envelopes for simulation and submission, the writable fee payer and wallet funding check, corrected stake account bytes and withdrawer filter, conservative post-expiry reconciliation, journal corruption handling, restored pending receipts, validator vote input, and the unrounded coverage threshold.
+
+Windows verification covers the public recovery vector, the exact coverage comparison at 79%, 79.996%, 80% and 81%, and `git diff --check`. The updated XCTest suite requires macOS and Xcode. Use a pull request against `develop` for that run before integrating the fixes.
+
+Before a release, verify stake discovery for staker-only authority, lockup timestamps and effective stake against Devnet observations, quote invalidation when the form changes, and custody UI handling of recovery words and wallet removal. Then record the device, Devnet and interview evidence in the release checklist. The independent review of `43b033f` does not cover the corrective branch.
+
 ## Current checkpoint
 
 Tasks 2–4 are complete and merged (PRs #3–#6), Task 3's display remainder is complete ([PR #7](https://github.com/EugeneHil/soltempo-ios/pull/7)), Task 5 is implemented through its instruction slice ([PR #8](https://github.com/EugeneHil/soltempo-ios/pull/8), [PR #9](https://github.com/EugeneHil/soltempo-ios/pull/9); final live checkbox owner-run), Task 6's replay-and-receipt slice is merged ([PR #10](https://github.com/EugeneHil/soltempo-ios/pull/10); VoiceOver/Dynamic Type verification owner-run), Task 7's research materials are prepared in `docs/research/` ([PR #11](https://github.com/EugeneHil/soltempo-ios/pull/11); interviews owner-run), and Task 8's automatable part — the 80 percent weighted Swift-logic coverage gate with its synthetic self-check, `docs/e2e-checklist.md`, `docs/ARCHITECTURE.md` and the README refresh — is merged ([PR #12](https://github.com/EugeneHil/soltempo-ios/pull/12)). Every remaining plan checkbox is owner-run work; nothing is blocked. Work continues from Windows with the portable MinGit at `C:\Users\Administrator\Tools\mingit` (outside the repository) and the stored GCM credential for pushes and the merge API.
@@ -33,11 +41,11 @@ Foundation and custody: `c42b9ff` … `7cc0e23` docs → PR #2 merged. Custody s
 
 ## Blockers
 
-None. Hosted macOS runner capacity fluctuates; the rerun loop is the standing mitigation.
+Release blockers and the next verification steps are listed in the release review checkpoint above.
 
-## Resume — owner-run items only
+## Resume — release acceptance
 
-Everything automatable in the plan is done; the remaining checkboxes require the owner:
+Use the release review checkpoint first. The acceptance work includes:
 
 1. **Live prerequisite**: the signed-transaction wire wrap in the submission path (signatures + message instead of bare message bytes) must be implemented and CI-green before any live Devnet run; the validator vote-account choice also needs real Devnet vote accounts.
 2. **Task 5, final checkbox**: live Devnet walkthrough — funding, delegation, deactivation, withdrawal on disposable accounts; epoch waits recorded by hand.

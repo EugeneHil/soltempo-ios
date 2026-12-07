@@ -76,12 +76,11 @@ real findings land in dated entries as aggregate numbers.
 
 ## Verified limitations
 
-- Submission sends message bytes only; the signed-transaction wire wrap
-  (signatures + message) is the prerequisite for the owner-run live
-  walkthrough.
+- The signed-transaction submission and simulation envelopes require a
+  passing macOS CI run before the owner-run live walkthrough.
 - Quoting prices real Devnet messages, but every live operation awaits owner
   execution; CI exercises public vectors, fakes and offline fixtures only.
-- Devnet prunes old transaction history, so post-expiry history probes
-  remain best-effort.
+- Devnet can prune transaction history. A null result keeps the original
+  submission unresolved and blocks replacement.
 - Devnet-only; no localization, no App Store distribution, no hardware
   wallets in v1.

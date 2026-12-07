@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 import WalletCore
 
@@ -33,7 +34,7 @@ struct ApprovalView: View {
             row("Valid until block", String(quote.lastValidBlockHeight))
 
             if let receipt {
-                stateBanner(receipt.state)
+                SubmissionReceiptView(receipt: receipt)
             }
             if let errorMessage {
                 Text(errorMessage)
@@ -58,28 +59,6 @@ struct ApprovalView: View {
         }
     }
 
-    @ViewBuilder
-    private func stateBanner(_ state: SubmissionState) -> some View {
-        switch state {
-        case .pending:
-            banner("Pending — the cluster has not reported the outcome yet.", color: .secondary)
-        case .confirmed:
-            banner("Confirmed.", color: DesignTokens.successColor)
-        case .failed(let message):
-            banner("Failed: \(message)", color: DesignTokens.errorColor)
-        case .expiredVerifiedNonInclusion:
-            banner("Expired without landing — review a fresh quote to continue.", color: DesignTokens.errorColor)
-        case .unresolvedHistory:
-            banner("Outcome unresolved — history could not verify this transaction. Approval stays blocked.", color: DesignTokens.errorColor)
-        }
-    }
-
-    private func banner(_ text: String, color: Color) -> some View {
-        Text(text)
-            .font(DesignTokens.captionFont)
-            .foregroundStyle(color)
-    }
-
     /// Formats integer lamports as an exact decimal SOL string.
     private static func decimalSOL(fromLamports lamports: UInt64) -> String {
         let whole = lamports / 1_000_000_000
@@ -93,6 +72,38 @@ struct ApprovalView: View {
 
     /// A short stable hex identity for the bound message bytes.
     private static func shortHash(_ data: Data) -> String {
-        data.prefix(8).map { String(format: "%02x", $0) }.joined() + "…"
+        SHA256.hash(data: data).prefix(8).map { String(format: "%02x", $0) }.joined() + "…"
+    }
+}
+
+struct SubmissionReceiptView: View {
+    let receipt: Receipt
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.spacing) {
+            Text(receipt.intent.action.rawValue)
+                .font(DesignTokens.captionFont)
+            Text(Base58.encode(receipt.signature.bytes))
+                .font(DesignTokens.monospacedValueFont)
+                .textSelection(.enabled)
+            status.font(DesignTokens.captionFont)
+        }
+    }
+
+    @ViewBuilder
+    private var status: some View {
+        switch receipt.state {
+        case .pending:
+            Text("Pending — the cluster has not reported the outcome yet.").foregroundStyle(.secondary)
+        case .confirmed:
+            Text("Confirmed.").foregroundStyle(DesignTokens.successColor)
+        case .failed(let message):
+            Text("Failed: \(message)").foregroundStyle(DesignTokens.errorColor)
+        case .expiredVerifiedNonInclusion:
+            Text("Expired without landing — review a fresh quote to continue.").foregroundStyle(DesignTokens.errorColor)
+        case .unresolvedHistory:
+            Text("Outcome unresolved — history could not verify this transaction. Approval stays blocked.")
+                .foregroundStyle(DesignTokens.errorColor)
+        }
     }
 }

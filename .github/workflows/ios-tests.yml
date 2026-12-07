@@ -66,8 +66,15 @@ jobs:
           cat > "$RUNNER_TEMP/coverage-80.json" <<'JSON'
           {"targets":[{"name":"SolTempo.app","files":[{"name":"Logic.swift","executableLines":100,"coveredLines":80,"lineCoverage":0.8}]}]}
           JSON
+          cat > "$RUNNER_TEMP/coverage-rounded-80.json" <<'JSON'
+          {"targets":[{"name":"SolTempo.app","files":[{"name":"Logic.swift","executableLines":25000,"coveredLines":19999,"lineCoverage":0.79996}]}]}
+          JSON
           if bash scripts/check-coverage.sh "$RUNNER_TEMP/coverage-79.json" 80; then
             echo "The gate wrongly accepted a synthetic 79% report" >&2
+            exit 1
+          fi
+          if bash scripts/check-coverage.sh "$RUNNER_TEMP/coverage-rounded-80.json" 80; then
+            echo "The gate wrongly rounded a below-threshold report up to 80%" >&2
             exit 1
           fi
           bash scripts/check-coverage.sh "$RUNNER_TEMP/coverage-80.json" 80

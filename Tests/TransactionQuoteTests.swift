@@ -161,7 +161,12 @@ struct TransactionQuoteTests {
         rpc.setBalance(available)
         let wallet = CountingWallet()
         let quoter = TransactionQuoter(rpc: rpc, wallet: wallet)
-        let intent = try makeIntent()
+        let intent = TransactionIntent(
+            action: .createStake,
+            amountLamports: defaultAmountLamports,
+            source: WalletAddress(sourceAddress),
+            destination: WalletAddress(destinationAddress)
+        )
 
         await #expect(throws: QuoteError.insufficientFunds(
             needed: defaultAmountLamports + defaultFeeLamports,
@@ -169,6 +174,19 @@ struct TransactionQuoteTests {
         )) {
             try await quoter.quote(intent)
         }
+        #expect(wallet.requestCount == 0)
+    }
+
+    @Test("Delegation pays only the fee from the wallet balance")
+    func delegationDoesNotChargeTheStakeAmountToTheWallet() async throws {
+        let rpc = FakeRPC()
+        rpc.setBalance(defaultFeeLamports)
+        let wallet = CountingWallet()
+        let quoter = TransactionQuoter(rpc: rpc, wallet: wallet)
+
+        let quote = try await quoter.quote(makeIntent())
+
+        #expect(quote.balanceLamports == defaultFeeLamports)
         #expect(wallet.requestCount == 0)
     }
 
@@ -226,9 +244,9 @@ struct TransactionQuoteTests {
         let stakeBytes = try #require(Base58.decode(destinationAddress))
         let voteBytes = try #require(Base58.decode(voteAccountAddress))
         let blockhashBytes = try #require(Base58.decode(defaultBlockhash))
-        var expected: [UInt8] = [1, 1, 2] // one signer, one readonly signer, two readonly unsigned
+        var expected: [UInt8] = [1, 0, 2] // writable payer, two readonly unsigned
         expected.append(4)
-        expected.append(contentsOf: sourceBytes) // readonly signer (staker)
+        expected.append(contentsOf: sourceBytes) // writable fee payer (staker)
         expected.append(contentsOf: stakeBytes) // writable (stake account)
         expected.append(contentsOf: voteBytes) // readonly (vote account)
         expected.append(contentsOf: stakeProgramBytes) // readonly (program)
