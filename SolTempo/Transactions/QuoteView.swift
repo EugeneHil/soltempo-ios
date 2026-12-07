@@ -8,6 +8,7 @@ import WalletCore
 struct QuoteView: View {
     let flow: TransactionFlowModel
     let walletAddress: WalletAddress?
+    private let accounts = StakeAccounts(fetcher: DevnetRPC())
 
     @State private var action: TransactionIntent.Action = .delegateStake
     @State private var amountText: String = ""
@@ -24,17 +25,22 @@ struct QuoteView: View {
                     .font(DesignTokens.captionFont)
 
                 Picker("Operation", selection: $action) {
-                    ForEach(TransactionIntent.Action.allCases, id: \.self) { candidate in
+                    ForEach(TransactionIntent.Action.allCases.filter { $0 != .createStake }, id: \.self) { candidate in
                         Text(candidate.rawValue).tag(candidate)
                     }
                 }
 
-                TextField("Amount in SOL", text: $amountText)
+                TextField("Stake account address", text: $destinationText)
                     .textFieldStyle(.roundedBorder)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
 
                 if action == .withdrawStake {
+                    TextField("Amount in SOL", text: $amountText)
+                        .textFieldStyle(.roundedBorder)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Withdrawal destination (your wallet)")
                             .font(DesignTokens.captionFont)
@@ -42,11 +48,6 @@ struct QuoteView: View {
                             .font(DesignTokens.monospacedValueFont)
                             .textSelection(.enabled)
                     }
-                } else {
-                    TextField("Stake account address", text: $destinationText)
-                        .textFieldStyle(.roundedBorder)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
                 }
 
                 if action == .delegateStake {
@@ -72,53 +73,52 @@ struct QuoteView: View {
                         errorMessage: flow.errorMessage,
                         onApprove: { Task { await flow.approve(draft) } }
                     )
+                } else if let error = flow.errorMessage {
+                    Text(error).font(DesignTokens.captionFont).foregroundStyle(DesignTokens.errorColor)
                 }
             }
             .padding(DesignTokens.padding)
         }
+        .onChange(of: action) { flow.invalidateReview() }
+        .onChange(of: amountText) { flow.invalidateReview() }
+        .onChange(of: destinationText) { flow.invalidateReview() }
+        .onChange(of: voteAccountText) { flow.invalidateReview() }
     }
 
     private func review() async {
         inputError = nil
+        flow.invalidateReview()
         guard let source = walletAddress else {
             inputError = "Approve a wallet first."
             return
         }
-        let destination: WalletAddress
-        if action == .withdrawStake {
-            destination = source
-        } else {
-            let trimmed = destinationText.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty else {
-                inputError = "Enter the stake account address."
-                return
-            }
-            destination = WalletAddress(trimmed)
+        let trimmed = destinationText.trimmingCharacters(in: .whitespaces)
+        guard Base58.decode(trimmed)?.count == 32 else {
+            inputError = "Enter a valid stake account address."
+            return
         }
+        let target = WalletAddress(trimmed)
+        let reviewedAction = action
+        let withdrawalAmount = amountText.trimmingCharacters(in: .whitespaces)
         let voteAccount: WalletAddress?
-        if action == .delegateStake {
+        if reviewedAction == .delegateStake {
             let trimmedVote = voteAccountText.trimmingCharacters(in: .whitespaces)
-            guard !trimmedVote.isEmpty else {
-                inputError = "Enter the validator's vote account address."
+            guard Base58.decode(trimmedVote)?.count == 32 else {
+                inputError = "Enter a valid validator vote account address."
                 return
             }
             voteAccount = WalletAddress(trimmedVote)
         } else {
             voteAccount = nil
         }
-        do {
-            let intent = try TransactionIntent(
-                action: action,
-                amountSOL: amountText.trimmingCharacters(in: .whitespaces),
-                source: source,
-                destination: destination,
-                voteAccount: voteAccount
+        await flow.review {
+            try await accounts.manualIntent(
+                action: reviewedAction,
+                wallet: source,
+                stakeAccount: target,
+                voteAccount: voteAccount,
+                withdrawalAmountSOL: withdrawalAmount
             )
-            await flow.review(intent)
-        } catch let error as SOLAmountError {
-            inputError = "The amount is not a valid SOL value: \(error)"
-        } catch {
-            inputError = "Could not compose the operation: \(error)"
         }
     }
 }

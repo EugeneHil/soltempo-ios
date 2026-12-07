@@ -77,11 +77,11 @@ private func role(_ address: WalletAddress, writable: Bool, signer: Bool) -> Sta
 private func initializedAccountData() -> Data {
     var data = leU32(1)
     data.append(leU64(2_282_880)) // rent-exempt reserve
+    data.append(contentsOf: walletBytes) // staker
+    data.append(contentsOf: walletBytes) // withdrawer
     data.append(leI64(0)) // lockup timestamp
     data.append(leU64(0)) // lockup epoch
     data.append(contentsOf: [UInt8](repeating: 0, count: 32)) // custodian
-    data.append(contentsOf: walletBytes) // staker
-    data.append(contentsOf: walletBytes) // withdrawer
     return data
 }
 
@@ -328,7 +328,7 @@ struct StakeUnwindTests {
 
         func sign(_ message: ApprovedMessage) async throws -> Signature {
             count.withLock { $0 += 1 }
-            return Signature(bytes: Data([0x5A]))
+            return Signature(bytes: Data(repeating: 0x5A, count: 64))
         }
 
         func activeAddress() async throws -> WalletAddress? { wallet }
@@ -340,7 +340,7 @@ struct StakeUnwindTests {
 
     private final class FakeSender: TransactionSending, @unchecked Sendable {
         private struct State {
-            var sendCount = 0
+            var lastTransaction: Data?
             var status: SignatureStatus = .notFound
             var coverage: HistoryCoverage = .covered
             var height: UInt64 = 900
@@ -353,7 +353,11 @@ struct StakeUnwindTests {
         }
 
         func send(_ message: Data) async throws {
-            state.withLock { $0.sendCount += 1 }
+            state.withLock { $0.lastTransaction = message }
+        }
+
+        var lastTransaction: Data? {
+            state.withLock { $0.lastTransaction }
         }
 
         func status(of signature: Signature) async throws -> SignatureStatus {
@@ -417,7 +421,12 @@ struct StakeUnwindTests {
         )
         let transientAddress = staged.transientSigner.address
 
-        let receipt = try await coordinator.approve(makeQuote(staged.intent), transientSigner: staged.transientSigner)
+        let quote = try makeQuote(staged.intent)
+        let receipt = try await coordinator.approve(quote, transientSigner: staged.transientSigner)
+        let wire = try #require(sender.lastTransaction)
+        #expect(wire.first == 2)
+        #expect(wire.dropFirst().prefix(64) == receipt.signature.bytes)
+        #expect(wire.dropFirst(129) == quote.messageData)
         #expect(receipt.state == .pending)
         #expect(walletDouble.requestCount == 1)
 
@@ -485,9 +494,9 @@ struct StakeMessageAssemblyTests {
             113, 120, 127, 134, 141, 148, 155, 162, 169, 176, 183, 190, 197, 204, 211, 218,
         ]
 
-        var expected: [UInt8] = [1, 1, 2] // header: one signer, one readonly signer, two readonly unsigned (vote, program)
+        var expected: [UInt8] = [1, 0, 2] // header: writable payer, readonly vote and program
         expected.append(4) // four account keys
-        expected.append(contentsOf: walletBytes) // readonly signer (staker)
+        expected.append(contentsOf: walletBytes) // writable fee payer (staker)
         expected.append(contentsOf: stakeBytes) // writable (stake account)
         expected.append(contentsOf: voteBytes) // readonly (vote account)
         expected.append(contentsOf: stakeProgramBytes) // readonly (program)

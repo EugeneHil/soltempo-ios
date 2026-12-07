@@ -8,7 +8,7 @@ import os
 /// the published recovery vector address; it is never funded by these tests.
 private let sourceAddress = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
 private let destinationAddress = "Gr8Zs6CuR8trZ5eD8innhZKBU4p5DToXicfu2tPRsJXZ"
-private let voteAccountAddress = "Stk1111111111111111111111111111111111111"
+private let voteAccountAddress = "5KporntzQkHiVMKxnFuUGcwPKhtVdhaFkneEkhnoZi1U"
 private let defaultAmountSOL = "2"
 private let defaultAmountLamports: UInt64 = 2_000_000_000
 private let defaultFeeLamports: UInt64 = 5_000
@@ -32,6 +32,7 @@ private final class FakeRPC: DevnetRPCSending, @unchecked Sendable {
         var currentHeight: UInt64 = defaultLastValidBlockHeight - 100
         var fee: UInt64? = defaultFeeLamports
         var simulation = SimulatedTransaction(failed: false, errorMessage: nil)
+        var simulationCheck: StakeSimulationCheck?
         var pricedMessages: [Data] = []
     }
 
@@ -45,6 +46,10 @@ private final class FakeRPC: DevnetRPCSending, @unchecked Sendable {
 
     var pricedMessages: [Data] {
         state.withLock { $0.pricedMessages }
+    }
+
+    var simulationCheck: StakeSimulationCheck? {
+        state.withLock { $0.simulationCheck }
     }
 
     func genesisHash() async throws -> String {
@@ -66,8 +71,11 @@ private final class FakeRPC: DevnetRPCSending, @unchecked Sendable {
         }
     }
 
-    func simulate(_ message: Data) async throws -> SimulatedTransaction {
-        state.withLock { $0.simulation }
+    func simulate(_ message: Data, checking check: StakeSimulationCheck?) async throws -> SimulatedTransaction {
+        state.withLock { slot in
+            slot.simulationCheck = check
+            return slot.simulation
+        }
     }
 
     func currentBlockHeight() async throws -> UInt64 {
@@ -103,6 +111,30 @@ struct TransactionQuoteTests {
             destination: WalletAddress(destinationAddress),
             voteAccount: WalletAddress(voteAccountAddress)
         )
+    }
+
+    @Test("The review simulates the observed stake amount and distinguishes full from manual withdrawal")
+    func quoteChecksTheExpectedStakeState() async throws {
+        let rpc = FakeRPC()
+        let quoter = TransactionQuoter(rpc: rpc, wallet: CountingWallet())
+        let delegate = try makeIntent()
+        _ = try await quoter.quote(delegate)
+        #expect(rpc.simulationCheck == .stakeAmount(delegate.destination, delegate.amountLamports))
+
+        let owner = WalletAddress(sourceAddress)
+        let stake = WalletAddress(destinationAddress)
+        let withdrawal = TransactionIntent(
+            action: .withdrawStake,
+            amountLamports: defaultAmountLamports,
+            source: owner,
+            destination: owner,
+            stakeAccount: stake
+        )
+        _ = try await quoter.quote(withdrawal, requiresFullWithdrawal: true)
+        #expect(rpc.simulationCheck == .fullWithdrawal(stake))
+
+        _ = try await quoter.quote(withdrawal)
+        #expect(rpc.simulationCheck == nil)
     }
 
     @Test("A non-Devnet genesis is rejected before any review state is trusted")
@@ -161,12 +193,48 @@ struct TransactionQuoteTests {
         rpc.setBalance(available)
         let wallet = CountingWallet()
         let quoter = TransactionQuoter(rpc: rpc, wallet: wallet)
-        let intent = try makeIntent()
+        let intent = TransactionIntent(
+            action: .createStake,
+            amountLamports: defaultAmountLamports,
+            source: WalletAddress(sourceAddress),
+            destination: WalletAddress(destinationAddress)
+        )
 
         await #expect(throws: QuoteError.insufficientFunds(
             needed: defaultAmountLamports + defaultFeeLamports,
             available: available
         )) {
+            try await quoter.quote(intent)
+        }
+        #expect(wallet.requestCount == 0)
+    }
+
+    @Test("Delegation pays only the fee from the wallet balance")
+    func delegationDoesNotChargeTheStakeAmountToTheWallet() async throws {
+        let rpc = FakeRPC()
+        rpc.setBalance(defaultFeeLamports)
+        let wallet = CountingWallet()
+        let quoter = TransactionQuoter(rpc: rpc, wallet: wallet)
+
+        let quote = try await quoter.quote(makeIntent())
+
+        #expect(quote.balanceLamports == defaultFeeLamports)
+        #expect(wallet.requestCount == 0)
+    }
+
+    @Test("An address must decode to exactly 32 bytes")
+    func shortBase58AccountIsRejected() async throws {
+        let rpc = FakeRPC()
+        let wallet = CountingWallet()
+        let quoter = TransactionQuoter(rpc: rpc, wallet: wallet)
+        let intent = TransactionIntent(
+            action: .deactivateStake,
+            amountLamports: 0,
+            source: WalletAddress(sourceAddress),
+            destination: WalletAddress("111")
+        )
+
+        await #expect(throws: QuoteError.incompleteIntent("The address 111 is not a 32-byte base58 value.")) {
             try await quoter.quote(intent)
         }
         #expect(wallet.requestCount == 0)
@@ -226,9 +294,9 @@ struct TransactionQuoteTests {
         let stakeBytes = try #require(Base58.decode(destinationAddress))
         let voteBytes = try #require(Base58.decode(voteAccountAddress))
         let blockhashBytes = try #require(Base58.decode(defaultBlockhash))
-        var expected: [UInt8] = [1, 1, 2] // one signer, one readonly signer, two readonly unsigned
+        var expected: [UInt8] = [1, 0, 2] // writable payer, two readonly unsigned
         expected.append(4)
-        expected.append(contentsOf: sourceBytes) // readonly signer (staker)
+        expected.append(contentsOf: sourceBytes) // writable fee payer (staker)
         expected.append(contentsOf: stakeBytes) // writable (stake account)
         expected.append(contentsOf: voteBytes) // readonly (vote account)
         expected.append(contentsOf: stakeProgramBytes) // readonly (program)

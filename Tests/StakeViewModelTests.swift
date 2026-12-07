@@ -20,11 +20,11 @@ private func initializedAccountData() -> Data {
     func leI64(_ value: Int64) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
     var data = leU32(1)
     data.append(leU64(2_282_880))
+    data.append(contentsOf: walletBytes)
+    data.append(contentsOf: walletBytes)
     data.append(leI64(0))
     data.append(leU64(0))
     data.append(contentsOf: [UInt8](repeating: 0, count: 32))
-    data.append(contentsOf: walletBytes)
-    data.append(contentsOf: walletBytes)
     return data
 }
 
@@ -34,6 +34,8 @@ private final class FakeStakeFetching: StakeAccountFetching, @unchecked Sendable
         var epoch: UInt64 = 10
         var accounts: [RawStakeAccount] = []
         var failure: Error?
+        var withdrawalFailure: String?
+        var currentRent: UInt64 = 2_282_880
     }
 
     enum SimulatedError: Error { case fetchFailed }
@@ -52,6 +54,22 @@ private final class FakeStakeFetching: StakeAccountFetching, @unchecked Sendable
         state.withLock { $0.failure = value }
     }
 
+    func setWithdrawalFailure(_ value: String?) {
+        state.withLock { $0.withdrawalFailure = value }
+    }
+
+    func fullWithdrawalFailure(for intent: TransactionIntent) async throws -> String? {
+        state.withLock { $0.withdrawalFailure }
+    }
+
+    func setCurrentRent(_ value: UInt64) {
+        state.withLock { $0.currentRent = value }
+    }
+
+    func currentStakeRentExemptReserve() async throws -> UInt64 {
+        state.withLock { $0.currentRent }
+    }
+
     func currentEpoch() async throws -> UInt64 {
         try state.withLock { slot in
             if let failure = slot.failure { throw failure }
@@ -59,7 +77,7 @@ private final class FakeStakeFetching: StakeAccountFetching, @unchecked Sendable
         }
     }
 
-    func stakeAccounts(withdraw authority: WalletAddress) async throws -> [RawStakeAccount] {
+    func stakeAccounts(for authority: WalletAddress) async throws -> [RawStakeAccount] {
         try state.withLock { slot in
             if let failure = slot.failure { throw failure }
             return slot.accounts
@@ -73,7 +91,7 @@ private final class FakeReviewRPC: DevnetRPCSending, @unchecked Sendable {
     func balance(of address: WalletAddress) async throws -> UInt64 { 5_000_000_000 }
     func latestBlockhash() async throws -> (blockhash: String, lastValidBlockHeight: UInt64) { (blockhash, 1_000) }
     func feeForMessage(_ message: Data) async throws -> UInt64? { 5_000 }
-    func simulate(_ message: Data) async throws -> SimulatedTransaction {
+    func simulate(_ message: Data, checking check: StakeSimulationCheck?) async throws -> SimulatedTransaction {
         SimulatedTransaction(failed: false, errorMessage: nil)
     }
     func currentBlockHeight() async throws -> UInt64 { 900 }
@@ -81,7 +99,7 @@ private final class FakeReviewRPC: DevnetRPCSending, @unchecked Sendable {
 
 private final class NoSigningWallet: WalletSigning, @unchecked Sendable {
     func sign(_ message: ApprovedMessage) async throws -> Signature {
-        Signature(bytes: Data([0x5A]))
+        Signature(bytes: Data(repeating: 0x5A, count: 64))
     }
 
     func activeAddress() async throws -> WalletAddress? { wallet }
@@ -135,6 +153,26 @@ struct StakeViewModelTests {
         #expect(model.positions.count == 1)
     }
 
+    @Test("The chain can reject a full withdrawal after the local policy permits it")
+    func refreshRequiresChainApprovalForFullWithdrawal() async throws {
+        let fetching = FakeStakeFetching()
+        fetching.setAccounts([initializedAccount(balance: 2_282_880)])
+        fetching.setWithdrawalFailure("Withdrawal is still locked.")
+        let model = StakeViewModel(accounts: StakeAccounts(fetcher: fetching), walletAddress: wallet)
+
+        await model.refresh()
+
+        let blocked = try #require(model.actions.first { $0.kind == .withdraw })
+        #expect(!blocked.available)
+        #expect(blocked.unavailableReason?.contains("Withdrawal is still locked.") == true)
+        #expect(model.actions.first { $0.kind == .delegate }?.available == true)
+
+        fetching.setWithdrawalFailure(nil)
+        await model.refresh()
+
+        #expect(model.actions.first { $0.kind == .withdraw }?.available == true)
+    }
+
     @Test("Position intents route through the review flow with the staked balance")
     func positionIntentsRouteThroughTheReviewFlow() async throws {
         let fetching = FakeStakeFetching()
@@ -144,7 +182,7 @@ struct StakeViewModelTests {
         await model.refresh()
         let position = try #require(model.positions.first)
 
-        let intent = try model.intent(for: .delegate, position: position, voter: voteAccount)
+        let intent = try await model.intent(for: .delegate, position: position, voter: voteAccount)
         #expect(intent.action == .delegateStake)
         #expect(intent.amountLamports == 3_000_000_000)
         #expect(intent.source == wallet)
@@ -181,6 +219,20 @@ struct StakeViewModelTests {
         let staged = try #require(model.consumeCreateSigner())
         #expect(staged.address == intent.destination)
         #expect(model.consumeCreateSigner() == nil)
+    }
+
+    @Test("Delegation subtracts the current network rent, even when the account records an older reserve")
+    func delegationUsesCurrentNetworkRent() async throws {
+        let fetching = FakeStakeFetching()
+        fetching.setCurrentRent(844_600)
+        fetching.setAccounts([initializedAccount(balance: 3_000_844_600)])
+        let model = StakeViewModel(accounts: StakeAccounts(fetcher: fetching), walletAddress: wallet)
+        await model.refresh()
+        let position = try #require(model.positions.first)
+
+        let intent = try await model.intent(for: .delegate, position: position, voter: voteAccount)
+
+        #expect(intent.amountLamports == 3_000_000_000)
     }
 }
 

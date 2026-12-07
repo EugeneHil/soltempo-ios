@@ -39,7 +39,11 @@ private final class FakeFetcher: StakeAccountFetching, @unchecked Sendable {
         }
     }
 
-    func stakeAccounts(withdraw authority: WalletAddress) async throws -> [RawStakeAccount] {
+    func currentStakeRentExemptReserve() async throws -> UInt64 { 844_600 }
+
+    func fullWithdrawalFailure(for intent: TransactionIntent) async throws -> String? { nil }
+
+    func stakeAccounts(for authority: WalletAddress) async throws -> [RawStakeAccount] {
         try state.withLock { slot in
             if slot.fail { throw FetchTestError.simulatedFetchFailure }
             return slot.accounts
@@ -49,6 +53,51 @@ private final class FakeFetcher: StakeAccountFetching, @unchecked Sendable {
 
 @Suite("Stake account listing")
 struct StakeAccountsTests {
+    @Test("Manual quotes read implicit amounts and preserve the explicit withdrawal amount")
+    func manualQuoteAmountsMatchTheOperation() async throws {
+        let fetcher = FakeFetcher()
+        let address = StakeFixture.custodian
+        let accounts = StakeAccounts(fetcher: fetcher)
+        fetcher.setAccounts([
+            RawStakeAccount(address: address, data: StakeFixture.initialized(), lamports: 3_000_844_600),
+        ])
+
+        let delegate = try await accounts.manualIntent(
+            action: .delegateStake,
+            wallet: StakeFixture.staker,
+            stakeAccount: address,
+            voteAccount: StakeFixture.voter
+        )
+        #expect(delegate.amountLamports == 3_000_000_000)
+        #expect(delegate.voteAccount == StakeFixture.voter)
+        #expect(delegate.destination == address)
+
+        fetcher.setAccounts([
+            RawStakeAccount(
+                address: address,
+                data: StakeFixture.delegated(stakeLamports: 2_500_000_000, activationEpoch: 5),
+                lamports: 3_000_844_600
+            ),
+        ])
+        let deactivate = try await accounts.manualIntent(
+            action: .deactivateStake,
+            wallet: StakeFixture.staker,
+            stakeAccount: address
+        )
+        #expect(deactivate.amountLamports == 2_500_000_000)
+        #expect(deactivate.source == StakeFixture.staker)
+
+        let withdraw = try await accounts.manualIntent(
+            action: .withdrawStake,
+            wallet: StakeFixture.withdrawer,
+            stakeAccount: address,
+            withdrawalAmountSOL: "0.123456789"
+        )
+        #expect(withdraw.amountLamports == 123_456_789)
+        #expect(withdraw.destination == StakeFixture.withdrawer)
+        #expect(withdraw.stakeAccount == address)
+    }
+
     @Test("Listing decodes accounts at the fetched epoch")
     func listingDecodesAccountsAtTheFetchedEpoch() async throws {
         let fetcher = FakeFetcher()

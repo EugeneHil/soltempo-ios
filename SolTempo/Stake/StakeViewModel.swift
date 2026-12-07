@@ -23,6 +23,7 @@ final class StakeViewModel {
     private(set) var pendingCreateSigner: SigningKey?
 
     private let accounts: StakeAccounts
+    private var refreshRevision = 0
 
     init(accounts: StakeAccounts, walletAddress: WalletAddress) {
         self.accounts = accounts
@@ -32,13 +33,18 @@ final class StakeViewModel {
     /// Re-lists positions by authority and refreshes the policy rows. This
     /// also rediscovers positions after a wallet recovery.
     func refresh() async {
+        refreshRevision &+= 1
+        let revision = refreshRevision
         do {
             let listed = try await accounts.list(for: walletAddress)
+            let checkedActions = await accounts.actions(for: listed, wallet: walletAddress)
+            guard revision == refreshRevision, !Task.isCancelled else { return }
             positions = listed
-            actions = StakePolicy.actions(for: listed, wallet: walletAddress)
+            actions = checkedActions
             observedEpoch = listed.first?.observedEpoch
             loadError = nil
         } catch {
+            guard revision == refreshRevision, !Task.isCancelled else { return }
             loadError = "The stake listing failed: \(error)"
         }
     }
@@ -55,8 +61,8 @@ final class StakeViewModel {
         for action: StakeActionKind,
         position: StakePosition,
         voter: WalletAddress?
-    ) throws -> TransactionIntent {
-        try StakeInstructions.makeIntent(for: action, position: position, voter: voter)
+    ) async throws -> TransactionIntent {
+        try await accounts.intent(for: action, position: position, voter: voter)
     }
 
     /// Composes a create intent and stages its transient signer. The signer

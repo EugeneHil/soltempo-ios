@@ -37,6 +37,8 @@ enum StakeFixture {
         lockup: StakeLockup?
     ) -> Data {
         var data = u64(rentExemptReserve)
+        data.append(pubkey(stakerBytes))
+        data.append(pubkey(withdrawerBytes))
         if let lockup {
             data.append(i64(lockup.unixTimestamp))
             data.append(u64(lockup.epoch))
@@ -46,8 +48,6 @@ enum StakeFixture {
             data.append(u64(0))
             data.append(pubkey([UInt8](repeating: 0, count: 32)))
         }
-        data.append(pubkey(stakerBytes))
-        data.append(pubkey(withdrawerBytes))
         return data
     }
 
@@ -71,12 +71,13 @@ enum StakeFixture {
     ) -> Data {
         var data = u32(2)
         data.append(meta(rentExemptReserve: rentExemptReserve, lockup: lockup))
-        data.append(UInt8(0)) // stake flags
         data.append(pubkey(voterBytes))
         data.append(u64(stakeLamports))
         data.append(u64(activationEpoch))
         data.append(u64(deactivationEpoch ?? UInt64.max))
+        data.append(u64(0)) // reserved warmup/cooldown rate
         data.append(u64(0)) // credits observed
+        data.append(UInt8(0)) // stake flags
         return data
     }
 

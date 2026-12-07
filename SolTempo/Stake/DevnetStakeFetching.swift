@@ -15,10 +15,24 @@ extension DevnetRPC: StakeAccountFetching {
         return try scalarValue(from: result, field: "epoch", method: "getEpochInfo")
     }
 
-    /// Reads every stake account the authority can withdraw from: the native
-    /// stake program filtered by a memcmp on the withdrawer field (offset 92,
-    /// after the variant, rent reserve, lockup and staker).
-    func stakeAccounts(withdraw authority: WalletAddress) async throws -> [RawStakeAccount] {
+    func currentStakeRentExemptReserve() async throws -> UInt64 {
+        let method = "getMinimumBalanceForRentExemption"
+        let result = try await callRPC(method: method, params: [
+            StakeInstructions.stakeAccountSpace,
+            ["commitment": "confirmed"],
+        ])
+        return try scalarValue(from: result, field: nil, method: method)
+    }
+
+    func stakeAccounts(for authority: WalletAddress) async throws -> [RawStakeAccount] {
+        async let staker = stakeAccounts(for: authority, matchingOffset: StakeAccountDecoder.stakerOffset)
+        async let withdrawer = stakeAccounts(for: authority, matchingOffset: StakeAccountDecoder.withdrawerOffset)
+        let (byStaker, byWithdrawer) = try await (staker, withdrawer)
+        var addresses = Set<WalletAddress>()
+        return (byStaker + byWithdrawer).filter { addresses.insert($0.address).inserted }
+    }
+
+    private func stakeAccounts(for authority: WalletAddress, matchingOffset offset: Int) async throws -> [RawStakeAccount] {
         let result = try await callRPC(
             method: "getProgramAccounts",
             params: [
@@ -26,7 +40,7 @@ extension DevnetRPC: StakeAccountFetching {
                 [
                     "encoding": "base64",
                     "filters": [
-                        ["memcmp": ["offset": 92, "bytes": authority.value]],
+                        ["memcmp": ["offset": offset, "bytes": authority.value]],
                     ],
                 ],
             ]

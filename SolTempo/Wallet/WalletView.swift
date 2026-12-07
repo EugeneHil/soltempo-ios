@@ -7,6 +7,7 @@ import WalletCore
 /// active so app-switcher snapshots never contain secrets.
 struct WalletView: View {
     @State private var model: RecoveryViewModel
+    @State private var confirmsRemoval = false
     @Environment(\.scenePhase) private var scenePhase
 
     init(model: RecoveryViewModel) {
@@ -100,7 +101,7 @@ struct WalletView: View {
                 .font(DesignTokens.sectionTitleFont)
             Text("Type the twelve English words of your backup phrase, separated by spaces.")
                 .font(DesignTokens.bodyFont)
-            TextField("twelve words", text: $model.recoveryInput)
+            SecureField("twelve words", text: $model.recoveryInput)
                 .textFieldStyle(.roundedBorder)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -135,6 +136,17 @@ struct WalletView: View {
             Text(address.value)
                 .font(DesignTokens.monospacedValueFont)
                 .textSelection(.enabled)
+            Button("Remove wallet", role: .destructive) {
+                confirmsRemoval = true
+            }
+            .alert("Remove this wallet from the device?", isPresented: $confirmsRemoval) {
+                Button("Cancel", role: .cancel) {}
+                Button("Remove wallet", role: .destructive) {
+                    Task { await model.removeWallet() }
+                }
+            } message: {
+                Text("You will need your backup phrase to recover this wallet.")
+            }
         }
     }
 }

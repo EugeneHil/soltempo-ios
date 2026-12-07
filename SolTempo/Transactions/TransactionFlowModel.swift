@@ -9,6 +9,7 @@ import WalletCore
 final class TransactionFlowModel {
     private let quoter: TransactionQuoter
     private let coordinator: TransactionCoordinator
+    private var reviewRevision = 0
 
     /// The receipt of the latest approval, when one succeeded.
     private(set) var receipt: Receipt?
@@ -16,6 +17,7 @@ final class TransactionFlowModel {
     private(set) var draftQuote: TransactionQuote?
     /// Receipts closed by reconciliation, in reconciliation order.
     private(set) var closedReceipts: [Receipt] = []
+    private(set) var pendingReceipts: [Receipt] = []
     private(set) var errorMessage: String?
 
     init(quoter: TransactionQuoter, coordinator: TransactionCoordinator) {
@@ -28,28 +30,59 @@ final class TransactionFlowModel {
     func reconcile() async {
         await coordinator.reconcile()
         closedReceipts = await coordinator.closedReceipts()
+        await refreshPendingReceipts()
+        if let current = receipt {
+            receipt = (closedReceipts + pendingReceipts).last { $0.signature == current.signature } ?? current
+        }
     }
 
     /// Reviews an intent into a bindable quote. Withdrawals must target the
     /// owner's own wallet and are rejected before any network access; Devnet
     /// quote failures surface as actionable review messages without a draft.
     func review(_ intent: TransactionIntent) async {
-        errorMessage = nil
+        await review { intent }
+    }
+
+    /// Binds asynchronous intent preparation to the same revision as the quote.
+    func review(
+        requiresFullWithdrawal: Bool = false,
+        _ prepare: @MainActor () async throws -> TransactionIntent
+    ) async {
+        invalidateReview()
+        let revision = reviewRevision
+        receipt = nil
         do {
+            let intent = try await prepare()
+            guard revision == reviewRevision else { return }
             let owner = try await quoter.activeAddress()
+            guard revision == reviewRevision else { return }
             if intent.action == .withdrawStake && intent.destination != owner {
                 errorMessage = "Withdrawals may only target your own wallet."
                 draftQuote = nil
                 return
             }
-            draftQuote = try await quoter.quote(intent)
+            let quote = try await quoter.quote(intent, requiresFullWithdrawal: requiresFullWithdrawal)
+            guard revision == reviewRevision else { return }
+            draftQuote = quote
         } catch let error as QuoteError {
-            draftQuote = nil
+            guard revision == reviewRevision else { return }
             errorMessage = Self.reviewMessage(for: error)
+        } catch let error as StakeIntentError {
+            guard revision == reviewRevision else { return }
+            errorMessage = error.message
+        } catch let error as SOLAmountError {
+            guard revision == reviewRevision else { return }
+            errorMessage = Self.reviewMessage(for: .amountInvalid(error))
         } catch {
-            draftQuote = nil
+            guard revision == reviewRevision else { return }
             errorMessage = "Review failed: \(error)"
         }
+    }
+
+    func invalidateReview() {
+        reviewRevision &+= 1
+        draftQuote = nil
+        errorMessage = nil
     }
 
     /// Approves the quote under review. Approving a quote that is no longer
@@ -58,12 +91,13 @@ final class TransactionFlowModel {
     /// staged transient signer that generated the new stake account address.
     func approve(_ quote: TransactionQuote, transientSigner: SigningKey? = nil) async {
         errorMessage = nil
-        if let draft = draftQuote, quote != draft {
+        guard quote == draftQuote else {
             errorMessage = "The reviewed operation changed. Review it again before approving."
             return
         }
         do {
             receipt = try await coordinator.approve(quote, transientSigner: transientSigner)
+            await refreshPendingReceipts()
         } catch {
             if case ApprovalError.blockedByUnresolvedIntent = error {
                 errorMessage = "This operation is already awaiting its outcome; its original receipt stays open."
@@ -74,6 +108,12 @@ final class TransactionFlowModel {
             } else {
                 errorMessage = "Approval failed: \(error)"
             }
+        }
+    }
+
+    private func refreshPendingReceipts() async {
+        if let pending = try? await coordinator.pendingReceipts() {
+            pendingReceipts = pending
         }
     }
 
@@ -89,7 +129,7 @@ final class TransactionFlowModel {
         case .incompleteIntent(let reason):
             "This operation is incomplete: \(reason)"
         case .insufficientFunds(let needed, let available):
-            "Insufficient funds: the operation needs \(needed) lamports plus fee; the wallet holds \(available)."
+            "Insufficient funds: the wallet needs \(needed) lamports including fees and holds \(available)."
         case .simulationFailed(let reason):
             "Simulation rejected the operation: \(reason)"
         case .expiredBlockhash:

@@ -17,7 +17,7 @@ private final class FlowCountingWallet: WalletSigning, @unchecked Sendable {
 
     func sign(_ message: ApprovedMessage) async throws -> Signature {
         count.withLock { $0 += 1 }
-        return Signature(bytes: Data([0x5A]))
+        return Signature(bytes: Data(repeating: 0x5A, count: 64))
     }
 
     func activeAddress() async throws -> WalletAddress? {
@@ -108,7 +108,7 @@ private final class FlowFakeRPC: DevnetRPCSending, @unchecked Sendable {
         state.withLock { $0.fee }
     }
 
-    func simulate(_ message: Data) async throws -> SimulatedTransaction {
+    func simulate(_ message: Data, checking check: StakeSimulationCheck?) async throws -> SimulatedTransaction {
         state.withLock { $0.simulation }
     }
 
@@ -170,15 +170,9 @@ struct TransactionFlowModelTests {
         )
     }
 
-    private func makeQuote(intent: TransactionIntent, blockhash: String = defaultBlockhash) -> TransactionQuote {
-        TransactionQuote(
-            intent: intent,
-            feeLamports: defaultFeeLamports,
-            balanceLamports: defaultBalanceLamports,
-            recentBlockhash: blockhash,
-            lastValidBlockHeight: defaultLastValidBlockHeight,
-            messageData: (try? StakeMessageAssembler.assemble(intent: intent, recentBlockhash: blockhash)) ?? Data()
-        )
+    private func review(_ intent: TransactionIntent, in model: TransactionFlowModel) async throws -> TransactionQuote {
+        await model.review(intent)
+        return try #require(model.draftQuote)
     }
 
     private func makeModel()
@@ -199,9 +193,10 @@ struct TransactionFlowModelTests {
         let (model, wallet, sender, store, _) = makeModel()
         let intent = try makeIntent()
 
-        await model.approve(makeQuote(intent: intent))
+        let quote = try await review(intent, in: model)
+        await model.approve(quote)
 
-        #expect(model.receipt == Receipt(intent: intent, signature: Signature(bytes: Data([0x5A])), state: .pending))
+        #expect(model.receipt == Receipt(intent: intent, signature: Signature(bytes: Data(repeating: 0x5A, count: 64)), state: .pending))
         #expect(model.errorMessage == nil)
         #expect(try store.records().count == 1)
         #expect(sender.sendCount == 1)
@@ -212,9 +207,10 @@ struct TransactionFlowModelTests {
     func approvingABlockedIntentSurfacesAnError() async throws {
         let (model, wallet, _, store, _) = makeModel()
         let intent = try makeIntent()
-        await model.approve(makeQuote(intent: intent))
+        let quote = try await review(intent, in: model)
+        await model.approve(quote)
 
-        await model.approve(makeQuote(intent: intent, blockhash: "Cs8KY3PiWrCMAytMsBRQo8EdGbticVtdvufLnb2UhXh"))
+        await model.approve(quote)
 
         #expect(model.errorMessage != nil)
         #expect(try store.records().count == 1)
@@ -225,7 +221,8 @@ struct TransactionFlowModelTests {
     func reconcilingClosesJournaledConfirmations() async throws {
         let (model, wallet, sender, store, _) = makeModel()
         let intent = try makeIntent()
-        await model.approve(makeQuote(intent: intent))
+        let quote = try await review(intent, in: model)
+        await model.approve(quote)
         #expect(try store.records().count == 1)
 
         sender.setStatus(.confirmed)
@@ -233,7 +230,7 @@ struct TransactionFlowModelTests {
 
         #expect(try store.records().isEmpty)
         let closed = model.closedReceipts
-        #expect(closed == [Receipt(intent: intent, signature: Signature(bytes: Data([0x5A])), state: .confirmed)])
+        #expect(closed == [Receipt(intent: intent, signature: Signature(bytes: Data(repeating: 0x5A, count: 64)), state: .confirmed)])
         #expect(wallet.requestCount == 1)
     }
 
@@ -241,7 +238,8 @@ struct TransactionFlowModelTests {
     func reconcilingKeepsUndecidedRecordsPending() async throws {
         let (model, _, sender, store, _) = makeModel()
         let intent = try makeIntent()
-        await model.approve(makeQuote(intent: intent))
+        let quote = try await review(intent, in: model)
+        await model.approve(quote)
 
         sender.setStatus(.notFound)
         sender.setHeight(defaultLastValidBlockHeight - 1)
@@ -249,6 +247,7 @@ struct TransactionFlowModelTests {
 
         #expect(try store.records().count == 1)
         await model.reconcile()
+        #expect(model.pendingReceipts == [model.receipt].compactMap { $0 })
         let closed = model.closedReceipts
         #expect(closed.isEmpty)
     }
@@ -304,6 +303,11 @@ struct TransactionFlowModelTests {
         await model.review(firstIntent)
         let staleQuote = try #require(model.draftQuote)
 
+        model.invalidateReview()
+        await model.approve(staleQuote)
+        #expect(wallet.requestCount == 0)
+        #expect(model.draftQuote == nil)
+
         let secondIntent = try makeIntent(action: .deactivateStake)
         await model.review(secondIntent)
         let freshQuote = try #require(model.draftQuote)
@@ -317,7 +321,21 @@ struct TransactionFlowModelTests {
 
         await model.approve(freshQuote)
         #expect(model.errorMessage == nil)
-        #expect(model.receipt == Receipt(intent: secondIntent, signature: Signature(bytes: Data([0x5A])), state: .pending))
+        #expect(model.receipt == Receipt(intent: secondIntent, signature: Signature(bytes: Data(repeating: 0x5A, count: 64)), state: .pending))
         #expect(wallet.requestCount == 1)
+    }
+
+    @Test("Editing the form during stake amount lookup discards the prepared intent")
+    func editingDuringIntentPreparationDiscardsTheIntent() async throws {
+        let (model, _, _, _, rpc) = makeModel()
+        let intent = try makeIntent()
+
+        await model.review {
+            model.invalidateReview()
+            return intent
+        }
+
+        #expect(model.draftQuote == nil)
+        #expect(rpc.genesisCallCount == 0)
     }
 }

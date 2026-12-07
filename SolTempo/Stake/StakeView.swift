@@ -6,6 +6,7 @@ import WalletCore
 /// are listed by authority, so a recovered wallet rediscovers them.
 struct StakeView: View {
     let flow: TransactionFlowModel
+    let walletAddress: WalletAddress
 
     @State private var model: StakeViewModel
     @State private var voteAccountText = ""
@@ -14,6 +15,7 @@ struct StakeView: View {
 
     init(flow: TransactionFlowModel, walletAddress: WalletAddress) {
         self.flow = flow
+        self.walletAddress = walletAddress
         _model = State(initialValue: StakeViewModel(
             accounts: StakeAccounts(fetcher: DevnetRPC()),
             walletAddress: walletAddress
@@ -25,7 +27,16 @@ struct StakeView: View {
             VStack(alignment: .leading, spacing: DesignTokens.spacing) {
                 header
                 createSection
+                TextField("Validator vote account", text: $voteAccountText)
+                    .textFieldStyle(.roundedBorder)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                 positionsSection
+                if let inputError {
+                    Text(inputError)
+                        .font(DesignTokens.captionFont)
+                        .foregroundStyle(DesignTokens.errorColor)
+                }
                 if let draft = flow.draftQuote {
                     ApprovalView(
                         quote: draft,
@@ -35,11 +46,21 @@ struct StakeView: View {
                             Task { await flow.approve(draft, transientSigner: model.consumeCreateSigner()) }
                         }
                     )
+                } else if let error = flow.errorMessage {
+                    Text(error).font(DesignTokens.captionFont).foregroundStyle(DesignTokens.errorColor)
+                }
+                ForEach((flow.pendingReceipts + flow.closedReceipts).filter {
+                    $0.intent.source == walletAddress
+                        && (flow.draftQuote == nil || $0.signature != flow.receipt?.signature)
+                }, id: \.signature.bytes) { receipt in
+                    SubmissionReceiptView(receipt: receipt)
                 }
             }
             .padding(DesignTokens.padding)
         }
         .task { await model.refresh() }
+        .onChange(of: fundingText) { flow.invalidateReview() }
+        .onChange(of: voteAccountText) { flow.invalidateReview() }
     }
 
     private var header: some View {
@@ -92,7 +113,7 @@ struct StakeView: View {
             Text(position.address.value)
                 .font(DesignTokens.monospacedValueFont)
                 .textSelection(.enabled)
-            Text("\(Self.activationLabel(position.activation)) · balance \(Self.decimalSOL(position.balanceLamports)) SOL")
+            Text("Activation estimate: \(Self.activationLabel(position.activation)) · balance \(Self.decimalSOL(position.balanceLamports)) SOL")
                 .font(DesignTokens.captionFont)
 
             let rows = model.availability(for: position)
@@ -134,7 +155,7 @@ struct StakeView: View {
             let intent = try model.createIntent(fundingSOL: fundingText.trimmingCharacters(in: .whitespaces))
             await flow.review(intent)
         } catch let error as StakeIntentError {
-            inputError = Self.createMessage(for: error)
+            inputError = error.message
         } catch {
             inputError = "Could not compose the creation: \(error)"
         }
@@ -142,14 +163,9 @@ struct StakeView: View {
 
     private func review(position: StakePosition, action: StakeActionKind) async {
         inputError = nil
-        do {
-            let voter = action == .delegate ? Self.parsedVoteAccount(voteAccountText) : nil
-            let intent = try model.intent(for: action, position: position, voter: voter)
-            await flow.review(intent)
-        } catch let error as StakeIntentError {
-            inputError = Self.createMessage(for: error)
-        } catch {
-            inputError = "Could not compose the operation: \(error)"
+        let voter = action == .delegate ? Self.parsedVoteAccount(voteAccountText) : nil
+        await flow.review(requiresFullWithdrawal: action == .withdraw) {
+            try await model.intent(for: action, position: position, voter: voter)
         }
     }
 
@@ -157,21 +173,8 @@ struct StakeView: View {
     /// entry field.
     private static func parsedVoteAccount(_ text: String) -> WalletAddress? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return nil }
+        guard Base58.decode(trimmed)?.count == 32 else { return nil }
         return WalletAddress(trimmed)
-    }
-
-    private static func createMessage(for error: StakeIntentError) -> String {
-        switch error {
-        case .insufficientRentReserve(let needed, let offered):
-            "Insufficient funding: a stake account needs at least \(needed) lamports of rent-exempt reserve; the entry covers \(offered)."
-        case .belowMinimumDelegation(let minimum, let offered):
-            "Below the native minimum delegation: \(minimum) lamports are required; this position stakes \(offered)."
-        case .missingVoteAccount:
-            "Enter the validator's vote account address to delegate."
-        case .missingDelegation:
-            "This account was never delegated, so there is nothing to deactivate."
-        }
     }
 
     private static func activationLabel(_ activation: StakeActivation) -> String {

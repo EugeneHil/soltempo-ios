@@ -57,15 +57,15 @@ enum StakeMessageAssembler {
         }
         // The wallet's address is embedded in create and initialize data, so
         // it must decode before any bytes are produced.
-        guard Base58.decode(intent.source.value) != nil else {
-            throw QuoteError.incompleteIntent("The wallet address is not valid base58.")
+        guard Base58.decode(intent.source.value)?.count == 32 else {
+            throw QuoteError.incompleteIntent("The wallet address is not a 32-byte base58 value.")
         }
         for instruction in instructions {
-            if Base58.decode(instruction.programId.value) == nil {
+            if Base58.decode(instruction.programId.value)?.count != 32 {
                 throw QuoteError.incompleteIntent("The program address is not valid base58.")
             }
-            for account in instruction.accounts where Base58.decode(account.address.value) == nil {
-                throw QuoteError.incompleteIntent("The address \(account.address.value) is not valid base58.")
+            for account in instruction.accounts where Base58.decode(account.address.value)?.count != 32 {
+                throw QuoteError.incompleteIntent("The address \(account.address.value) is not a 32-byte base58 value.")
             }
         }
 
@@ -81,6 +81,9 @@ enum StakeMessageAssembler {
                 roles[address] = (isWritable, isSigner)
             }
         }
+        // The fee payer signs first and must be writable even when its
+        // instruction role is read-only.
+        fold(intent.source, writable: true, signer: true)
         for instruction in instructions {
             for account in instruction.accounts {
                 fold(account.address, writable: account.writable, signer: account.signer)
@@ -193,7 +196,8 @@ actor TransactionQuoter {
     /// Reviews an intent against Devnet: cluster identity, balance, exact
     /// message fee, simulation and blockhash freshness. Every failure keeps
     /// approval disabled until a fresh quote passes the same checks.
-    func quote(_ intent: TransactionIntent) async throws -> TransactionQuote {        let genesis = try await rpc.genesisHash()
+    func quote(_ intent: TransactionIntent, requiresFullWithdrawal: Bool = false) async throws -> TransactionQuote {
+        let genesis = try await rpc.genesisHash()
         guard genesis == DevnetRPC.devnetGenesisHash else {
             throw QuoteError.clusterMismatch(observed: genesis)
         }
@@ -203,12 +207,25 @@ actor TransactionQuoter {
         guard let fee = try await rpc.feeForMessage(message) else {
             throw QuoteError.feeUnavailable
         }
-        let overflow = intent.amountLamports.addingReportingOverflow(fee)
+        let funding = intent.action == .createStake ? intent.amountLamports : 0
+        let overflow = funding.addingReportingOverflow(fee)
         let required = overflow.overflow ? UInt64.max : overflow.partialValue
-        guard balance >= required else {
+        guard !overflow.overflow, balance >= required else {
             throw QuoteError.insufficientFunds(needed: required, available: balance)
         }
-        let simulation = try await rpc.simulate(message)
+        let check: StakeSimulationCheck?
+        switch intent.action {
+        case .delegateStake, .deactivateStake:
+            check = .stakeAmount(intent.destination, intent.amountLamports)
+        case .withdrawStake where requiresFullWithdrawal:
+            guard let account = intent.stakeAccount else {
+                throw QuoteError.incompleteIntent("A full withdrawal needs its stake account.")
+            }
+            check = .fullWithdrawal(account)
+        case .createStake, .withdrawStake:
+            check = nil
+        }
+        let simulation = try await rpc.simulate(message, checking: check)
         if simulation.failed {
             throw QuoteError.simulationFailed(simulation.errorMessage ?? "simulation failed")
         }

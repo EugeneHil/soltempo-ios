@@ -86,13 +86,17 @@ struct FilePendingTransactionStoreTests {
         #expect(try store.record(for: (try makeRecord()).intent) == nil)
     }
 
-    @Test("A corrupted journal reads as empty instead of crashing")
-    func corruptedJournalReadsAsEmpty() throws {
+    @Test("A corrupted journal blocks new records and preserves the original bytes")
+    func corruptedJournalBlocksNewRecords() throws {
         let (store, directory) = try makeStore()
-        try Data("not json at all".utf8).write(to: store.journalURL)
-        #expect(FileManager.default.fileExists(atPath: store.journalURL.path))
+        let corruptData = Data("not json at all".utf8)
+        try corruptData.write(to: store.journalURL)
 
-        #expect(try FilePendingTransactionStore(directory: directory).records().isEmpty)
+        let reopened = FilePendingTransactionStore(directory: directory)
+        #expect(throws: DecodingError.self) { try reopened.records() }
+        let candidate = try makeRecord()
+        #expect(throws: DecodingError.self) { try reopened.save(candidate) }
+        #expect(try Data(contentsOf: store.journalURL) == corruptData)
     }
 
     @Test("Saving preserves records written by another instance")

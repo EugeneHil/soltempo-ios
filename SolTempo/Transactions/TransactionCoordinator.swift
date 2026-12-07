@@ -3,6 +3,8 @@ import WalletCore
 
 /// The observed outcome of a submitted signature.
 enum SignatureStatus: Sendable, Equatable {
+    /// Seen on a fork without confirmation.
+    case processed
     /// The transaction landed and is confirmed.
     case confirmed
     /// The transaction executed and failed.
@@ -14,6 +16,8 @@ enum SignatureStatus: Sendable, Equatable {
 /// Whether the cluster's history can attest the absence of a signature once
 /// its blockhash expired.
 enum HistoryCoverage: Sendable, Equatable {
+    /// History contains a status for the original signature.
+    case found(SignatureStatus)
     /// History covers the validity window; absence is verifiable.
     case covered
     /// History is pruned or incomplete; absence is not verifiable.
@@ -24,9 +28,9 @@ enum HistoryCoverage: Sendable, Equatable {
 /// transport failures by throwing; a thrown send is ambiguous by definition,
 /// and the journaled record keeps the outcome resolvable.
 protocol TransactionSending: Sendable {
-    /// Submits the signed message. A thrown error means the outcome is
+    /// Submits the serialized transaction. A thrown error means the outcome is
     /// unknown, not that the transaction was rejected.
-    func send(_ message: Data) async throws
+    func send(_ transaction: Data) async throws
     /// The cluster's status observation for a signature.
     func status(of signature: Signature) async throws -> SignatureStatus
     /// Whether history can attest the absence of the signature.
@@ -69,6 +73,8 @@ enum ApprovalError: Error, Equatable {
     /// A create intent arrived without its staged transient signer, or the
     /// staged signer no longer matches the journaled stake account address.
     case missingTransientSigner
+    /// The reviewed message and supplied signatures cannot form a transaction.
+    case invalidTransactionSignatures
 }
 
 /// Owns one intent from approval to reconciliation. The intent is reserved
@@ -88,6 +94,7 @@ actor TransactionCoordinator {
     private var observedStates: [TransactionIntent: SubmissionState] = [:]
     /// Receipts whose outcome was decided and whose records were closed.
     private var closed: [Receipt] = []
+    private var isReconciling = false
 
     init(sender: any TransactionSending, wallet: any WalletSigning, store: any PendingTransactionStore) {
         self.sender = sender
@@ -115,16 +122,29 @@ actor TransactionCoordinator {
         // staged transient signer: the address must be the staged key's, and
         // the staged key must sign the exact journaled message, before the
         // journal accepts the record.
+        let transientSignature: Signature?
         if intent.action == .createStake {
             guard let transientSigner, transientSigner.address == intent.destination else {
                 throw ApprovalError.missingTransientSigner
             }
-            _ = try transientSigner.signature(for: quote.messageData)
+            transientSignature = try transientSigner.signature(for: quote.messageData)
+        } else {
+            transientSignature = nil
         }
 
         let signature = try await wallet.sign(
             ApprovedMessage(data: quote.messageData, purpose: intent.action.rawValue)
         )
+        let signatures = [signature] + (transientSignature.map { [$0] } ?? [])
+        guard quote.messageData.first == UInt8(signatures.count),
+              signatures.allSatisfy({ $0.bytes.count == 64 }) else {
+            throw ApprovalError.invalidTransactionSignatures
+        }
+        var transaction = Data([UInt8(signatures.count)])
+        for signature in signatures {
+            transaction.append(signature.bytes)
+        }
+        transaction.append(quote.messageData)
         let record = PendingTransactionRecord(
             intent: intent,
             signature: signature,
@@ -138,15 +158,15 @@ actor TransactionCoordinator {
         } catch {
             throw ApprovalError.journalWriteFailed
         }
+        observedStates[intent] = .pending
         // The journal owns the outcome from here. A thrown send is ambiguous,
         // not a rejection, so the record survives and stays reconcilable.
         do {
-            try await sender.send(quote.messageData)
+            try await sender.send(transaction)
         } catch {
             // Ambiguous transport outcome; leave the record pending.
         }
-        observedStates[intent] = .pending
-        return Receipt(intent: intent, signature: signature, state: .pending)
+        return Receipt(intent: intent, signature: signature, state: observedStates[intent] ?? .pending)
     }
 
     /// The receipt for an equivalent intent: the journaled original with its
@@ -166,7 +186,9 @@ actor TransactionCoordinator {
     /// completes receipts, definitive failures and verified non-inclusion
     /// close them, and undecided records stay journaled and blocked.
     func reconcile() async {
-        guard let records = try? store.records() else { return }
+        guard !isReconciling, let records = try? store.records() else { return }
+        isReconciling = true
+        defer { isReconciling = false }
         for record in records {
             do {
                 let state = try await resolve(record)
@@ -175,7 +197,7 @@ actor TransactionCoordinator {
                 case .pending, .unresolvedHistory:
                     continue
                 case .confirmed, .failed, .expiredVerifiedNonInclusion:
-                    try? store.remove(record)
+                    try store.remove(record)
                     closed.append(
                         Receipt(intent: record.intent, signature: record.signature, state: state)
                     )
@@ -191,6 +213,12 @@ actor TransactionCoordinator {
         closed
     }
 
+    func pendingReceipts() throws -> [Receipt] {
+        try store.records().map { record in
+            Receipt(intent: record.intent, signature: record.signature, state: observedStates[record.intent] ?? .pending)
+        }
+    }
+
     /// Observes one record: its signature status when visible, the validity
     /// window when it is not, and verified history once the window closed.
     private func resolve(_ record: PendingTransactionRecord) async throws -> SubmissionState {
@@ -199,13 +227,25 @@ actor TransactionCoordinator {
             return .confirmed
         case .failed(let message):
             return .failed(message)
+        case .processed:
+            return .pending
         case .notFound:
             let height = try await sender.currentBlockHeight()
             guard height >= record.lastValidBlockHeight else {
                 return .pending
             }
-            let coverage = try await sender.historyCoverage(for: record.signature)
-            return coverage == .covered ? .expiredVerifiedNonInclusion : .unresolvedHistory
+            switch try await sender.historyCoverage(for: record.signature) {
+            case .covered:
+                return .expiredVerifiedNonInclusion
+            case .found(.confirmed):
+                return .confirmed
+            case .found(.failed(let message)):
+                return .failed(message)
+            case .found(.processed):
+                return .pending
+            case .found(.notFound), .unavailable:
+                return .unresolvedHistory
+            }
         }
     }
 }

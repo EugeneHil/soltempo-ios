@@ -137,6 +137,19 @@ struct RecoveryViewModelTests {
         #expect(model.phase == .empty)
     }
 
+    @Test("Confirmed removal clears the installed wallet and returns to onboarding")
+    func confirmedRemovalReturnsToOnboarding() async throws {
+        let wallet = WalletActor(store: InMemorySigningKeyStore())
+        _ = try await wallet.recover(words: canonicalWords)
+        let model = RecoveryViewModel(wallet: wallet)
+        await model.loadInitialState()
+
+        await model.removeWallet()
+
+        #expect(model.phase == .empty)
+        #expect(try await wallet.activeAddress() == nil)
+    }
+
     @Test("A cold start with a locked store surfaces the locked phase")
     func coldStartWithLockedStoreSurfacesLockedPhase() async throws {
         let model = RecoveryViewModel(wallet: WalletActor(store: LockableStore()))

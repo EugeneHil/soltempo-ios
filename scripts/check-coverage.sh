@@ -47,7 +47,7 @@ fi
 
 pct=$(awk -v c="$covered" -v t="$total" 'BEGIN { printf "%.2f", (c / t) * 100 }')
 
-if awk -v p="$pct" -v th="$threshold" 'BEGIN { exit (p + 0.000001 >= th) ? 0 : 1 }'; then
+if awk -v c="$covered" -v t="$total" -v th="$threshold" 'BEGIN { exit (c * 100 >= th * t) ? 0 : 1 }'; then
   echo "Coverage gate passed: ${pct}% >= ${threshold}% (covered $covered of $total executable lines)"
   exit 0
 else

@@ -3,8 +3,8 @@ import Foundation
 /// Durable JSON journal for pending submissions, stored in Application Support
 /// with atomic (write-temp-then-rename) saves. Records survive relaunches, so
 /// a journaled outcome stays resolvable across cold starts. A missing or
-/// corrupted journal reads as empty: the custody slot, not the journal, is the
-/// source of truth for the installed wallet.
+/// journal reads as empty. A corrupted journal blocks submission until the
+/// original records can be recovered.
 struct FilePendingTransactionStore: PendingTransactionStore {
     /// The journal file location. Exposed for tests to corrupt or inspect.
     let journalURL: URL
@@ -49,7 +49,7 @@ struct FilePendingTransactionStore: PendingTransactionStore {
     private func readRecords() throws -> [PendingTransactionRecord] {
         guard FileManager.default.fileExists(atPath: journalURL.path) else { return [] }
         let data = try Data(contentsOf: journalURL)
-        return (try? JSONDecoder().decode([PendingTransactionRecord].self, from: data)) ?? []
+        return try JSONDecoder().decode([PendingTransactionRecord].self, from: data)
     }
 
     /// Atomically replaces the journal: data is written to a temporary file

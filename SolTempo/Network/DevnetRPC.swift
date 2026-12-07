@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 import WalletCore
 
@@ -14,6 +15,18 @@ struct SimulatedTransaction: Sendable, Equatable {
     }
 }
 
+/// Stake account state the simulated transaction must produce before approval.
+enum StakeSimulationCheck: Sendable, Equatable {
+    case fullWithdrawal(WalletAddress)
+    case stakeAmount(WalletAddress, UInt64)
+
+    var address: WalletAddress {
+        switch self {
+        case .fullWithdrawal(let address), .stakeAmount(let address, _): address
+        }
+    }
+}
+
 /// Devnet JSON-RPC surface the quote path depends on. Implementations use the
 /// confirmed commitment consistently.
 protocol DevnetRPCSending: Sendable {
@@ -26,7 +39,7 @@ protocol DevnetRPCSending: Sendable {
     /// The exact fee for a serialized message, or nil when unavailable.
     func feeForMessage(_ message: Data) async throws -> UInt64?
     /// Simulates a serialized message and reports failure without submitting.
-    func simulate(_ message: Data) async throws -> SimulatedTransaction
+    func simulate(_ message: Data, checking check: StakeSimulationCheck?) async throws -> SimulatedTransaction
     /// The current observed block height.
     func currentBlockHeight() async throws -> UInt64
 }
@@ -98,19 +111,72 @@ struct DevnetRPC: DevnetRPCSending {
         return (value as? NSNumber)?.uint64Value
     }
 
-    func simulate(_ message: Data) async throws -> SimulatedTransaction {
+    func fullWithdrawalFailure(for intent: TransactionIntent) async throws -> String? {
+        guard intent.action == .withdrawStake, let stakeAccount = intent.stakeAccount else {
+            throw QuoteError.incompleteIntent("A full withdrawal needs its stake account.")
+        }
+        let blockhash = try await latestBlockhash()
+        let message = try StakeMessageAssembler.assemble(intent: intent, recentBlockhash: blockhash.blockhash)
+        let simulation = try await simulate(message, checking: .fullWithdrawal(stakeAccount))
+        guard simulation.failed else { return nil }
+        let reason = simulation.errorMessage ?? "The transaction failed."
+        return "Devnet did not confirm the full withdrawal. \(reason)"
+    }
+
+    func simulate(
+        _ message: Data,
+        checking check: StakeSimulationCheck? = nil
+    ) async throws -> SimulatedTransaction {
+        guard let count = message.first, count > 0, count < 128 else {
+            throw DevnetRPCError.malformedResponse("Invalid legacy message signature count")
+        }
+        let transaction = Data([count]) + Data(repeating: 0, count: Int(count) * 64) + message
+        var options: [String: Any] = ["encoding": "base64", "sigVerify": false, "commitment": "confirmed"]
+        if let check {
+            options["accounts"] = ["addresses": [check.address.value], "encoding": "base64"] as [String: Any]
+        }
         let result = try await callRPC(
             method: "simulateTransaction",
-            params: [message.base64EncodedString(), ["sigVerify": false, "commitment": "confirmed"]]
+            params: [transaction.base64EncodedString(), options]
         )
         guard let dict = result as? [String: Any], let value = dict["value"] as? [String: Any] else {
             throw DevnetRPCError.malformedResponse("simulateTransaction result has no value object")
         }
-        let err = value["err"]
-        if err == nil || err is NSNull {
-            return SimulatedTransaction(failed: false, errorMessage: nil)
+        guard let err = value["err"] else {
+            throw DevnetRPCError.malformedResponse("simulateTransaction value has no err field")
         }
-        return SimulatedTransaction(failed: true, errorMessage: "\(err.map(String.init(describing:)) ?? "failed")")
+        if !(err is NSNull) {
+            return SimulatedTransaction(failed: true, errorMessage: String(describing: err))
+        }
+        let success = SimulatedTransaction(failed: false, errorMessage: nil)
+        guard let check else { return success }
+        guard let accounts = value["accounts"] as? [Any], accounts.count == 1, let returned = accounts.first else {
+            throw DevnetRPCError.malformedResponse("simulateTransaction did not return the requested account")
+        }
+        switch check {
+        case .fullWithdrawal:
+            if returned is NSNull { return success }
+            guard let account = returned as? [String: Any], let lamports = account["lamports"] as? NSNumber,
+                  CFGetTypeID(lamports) != CFBooleanGetTypeID(),
+                  let balance = UInt64(lamports.stringValue) else {
+                throw DevnetRPCError.malformedResponse("simulateTransaction account has no unsigned lamport balance")
+            }
+            return balance == 0 ? success : SimulatedTransaction(
+                failed: true,
+                errorMessage: "The stake balance changed. Refresh to check the full withdrawal again."
+            )
+        case .stakeAmount(let address, let expected):
+            guard let account = returned as? [String: Any],
+                  let fields = account["data"] as? [String], fields.count == 2, fields[1] == "base64",
+                  let data = Data(base64Encoded: fields[0]) else {
+                throw DevnetRPCError.malformedResponse("simulateTransaction did not return the stake account data")
+            }
+            let position = try StakeAccountDecoder.decode(address: address, data: data, observedEpoch: 0, observedSlot: nil)
+            return position?.delegation?.stakeLamports == expected ? success : SimulatedTransaction(
+                failed: true,
+                errorMessage: "The staked amount changed. Refresh and review the operation again."
+            )
+        }
     }
 
     func currentBlockHeight() async throws -> UInt64 {
@@ -123,23 +189,32 @@ struct DevnetRPC: DevnetRPCSending {
     /// Submits a signed, serialized transaction. The cluster's response
     /// signature equals the transaction's own signature field, which the
     /// coordinator journaled before sending.
-    func send(_ message: Data) async throws {
+    func send(_ transaction: Data) async throws {
         let result = try await callRPC(
             method: "sendTransaction",
-            params: [message.base64EncodedString(), ["encoding": "base64"]]
+            params: [transaction.base64EncodedString(), ["encoding": "base64"]]
         )
         guard result is String else {
             throw DevnetRPCError.malformedResponse("sendTransaction result is not a signature string")
         }
     }
 
-    /// The cluster's status observation for the journaled signature. Any
-    /// non-error status (processed, confirmed, finalized) means the
-    /// transaction landed; a program error means it executed and failed.
+    /// The recent confirmed outcome of the journaled signature.
     func status(of signature: Signature) async throws -> SignatureStatus {
+        try await signatureStatus(of: signature, searchHistory: false)
+    }
+
+    /// A match gives an outcome. A null result from Devnet's public RPC
+    /// does not establish that its history covers the validity window.
+    func historyCoverage(for signature: Signature) async throws -> HistoryCoverage {
+        let status = try await signatureStatus(of: signature, searchHistory: true)
+        return status == .notFound ? .unavailable : .found(status)
+    }
+
+    private func signatureStatus(of signature: Signature, searchHistory: Bool) async throws -> SignatureStatus {
         let result = try await callRPC(
             method: "getSignatureStatuses",
-            params: [[Base58.encode(signature.bytes)], ["searchTransactionHistory": false]]
+            params: [[Base58.encode(signature.bytes)], ["searchTransactionHistory": searchHistory]]
         )
         guard let dict = result as? [String: Any], let value = dict["value"] as? [Any] else {
             throw DevnetRPCError.malformedResponse("getSignatureStatuses result has no value array")
@@ -148,29 +223,19 @@ struct DevnetRPC: DevnetRPCSending {
             throw DevnetRPCError.malformedResponse("getSignatureStatuses returned an empty status array")
         }
         if element is NSNull { return .notFound }
-        guard let status = element as? [String: Any] else {
-            throw DevnetRPCError.malformedResponse("getSignatureStatuses element is not an object")
+        guard let status = element as? [String: Any],
+              let commitment = status["confirmationStatus"] as? String,
+              let err = status["err"] else {
+            throw DevnetRPCError.malformedResponse("getSignatureStatuses element is missing its confirmation status or error field")
         }
-        if let err = status["err"], !(err is NSNull) {
-            return .failed("\(err)")
+        switch commitment {
+        case "processed":
+            return .processed
+        case "confirmed", "finalized":
+            return err is NSNull ? .confirmed : .failed("\(err)")
+        default:
+            throw DevnetRPCError.malformedResponse("getSignatureStatuses returned an unknown confirmation status")
         }
-        return .confirmed
-    }
-
-    /// Probes history with an explicit transaction-history search. A completed
-    /// search (signature present or absent) attests coverage; transport and
-    /// RPC failures throw, which the coordinator treats as an undecided
-    /// record. Devnet's API nodes prune old history, so this remains a
-    /// best-effort probe until a stronger coverage signal is available.
-    func historyCoverage(for signature: Signature) async throws -> HistoryCoverage {
-        let result = try await callRPC(
-            method: "getSignatureStatuses",
-            params: [[Base58.encode(signature.bytes)], ["searchTransactionHistory": true]]
-        )
-        guard let dict = result as? [String: Any], dict["value"] != nil else {
-            throw DevnetRPCError.malformedResponse("getSignatureStatuses result has no value array")
-        }
-        return .covered
     }
 
     // MARK: JSON-RPC plumbing
