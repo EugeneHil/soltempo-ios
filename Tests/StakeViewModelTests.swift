@@ -34,6 +34,7 @@ private final class FakeStakeFetching: StakeAccountFetching, @unchecked Sendable
         var epoch: UInt64 = 10
         var accounts: [RawStakeAccount] = []
         var failure: Error?
+        var withdrawalFailure: String?
     }
 
     enum SimulatedError: Error { case fetchFailed }
@@ -50,6 +51,14 @@ private final class FakeStakeFetching: StakeAccountFetching, @unchecked Sendable
 
     func setFailure(_ value: Error?) {
         state.withLock { $0.failure = value }
+    }
+
+    func setWithdrawalFailure(_ value: String?) {
+        state.withLock { $0.withdrawalFailure = value }
+    }
+
+    func fullWithdrawalFailure(for intent: TransactionIntent) async throws -> String? {
+        state.withLock { $0.withdrawalFailure }
     }
 
     func currentEpoch() async throws -> UInt64 {
@@ -133,6 +142,26 @@ struct StakeViewModelTests {
 
         #expect(model.loadError != nil)
         #expect(model.positions.count == 1)
+    }
+
+    @Test("The chain can reject a full withdrawal after the local policy permits it")
+    func refreshRequiresChainApprovalForFullWithdrawal() async throws {
+        let fetching = FakeStakeFetching()
+        fetching.setAccounts([initializedAccount(balance: 2_282_880)])
+        fetching.setWithdrawalFailure("Withdrawal is still locked.")
+        let model = StakeViewModel(accounts: StakeAccounts(fetcher: fetching), walletAddress: wallet)
+
+        await model.refresh()
+
+        let blocked = try #require(model.actions.first { $0.kind == .withdraw })
+        #expect(!blocked.available)
+        #expect(blocked.unavailableReason?.contains("Withdrawal is still locked.") == true)
+        #expect(model.actions.first { $0.kind == .delegate }?.available == true)
+
+        fetching.setWithdrawalFailure(nil)
+        await model.refresh()
+
+        #expect(model.actions.first { $0.kind == .withdraw }?.available == true)
     }
 
     @Test("Position intents route through the review flow with the staked balance")
