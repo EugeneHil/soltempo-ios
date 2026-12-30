@@ -8,7 +8,40 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.paths.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect documentation-only changes
+        id: paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import subprocess
+
+          diff = subprocess.run(
+              ["git", "diff", "--no-renames", "--name-only", "-z", os.environ["BASE_SHA"], "HEAD", "--"],
+              stdout=subprocess.PIPE,
+          )
+          paths = diff.stdout.split(b"\0")[:-1]
+          if diff.returncode == 0 and paths and all(
+              path == b"README.md" or (path.startswith(b"docs/") and path.endswith(b".md"))
+              for path in paths
+          ):
+              with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                  print("docs_only=true", file=output)
+          PY
+
   xctest:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     # macOS ARM jobs repeatedly timed out in the queue. The Intel macOS 15
     # image provides Xcode 16.4 and the matching simulator SDK.
     runs-on: macos-15-intel
