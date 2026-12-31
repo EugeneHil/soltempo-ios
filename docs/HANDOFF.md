@@ -12,6 +12,8 @@ The follow-up uses an unsigned Devnet simulation to gate full withdrawal by the 
 
 The merged tree matches PR #13 head `ad28b95`. [iOS Simulator CI](https://github.com/EugeneHil/soltempo-ios/actions/runs/47885982089) passed all 124 tests and the 80% coverage gate at 89.10% (1381 of 1550 lines). The gate rejected 79% and 79.996% and accepted 80%. [Recovery compatibility CI](https://github.com/EugeneHil/soltempo-ios/actions/runs/47885982053) passed. On Windows, `node scripts/verify-recovery-vector.mjs` and `git diff --check 43b033f...ad28b95` passed.
 
+On 2026-12-31 at 21:40 UTC, [Tatum Devnet RPC](https://solana-devnet.gateway.tatum.io) and [Solana Devnet RPC](https://api.devnet.solana.com) both returned 844,600 lamports (0.0008446 SOL) for `getMinimumBalanceForRentExemption` with 200 bytes and confirmed commitment. Both returned the same `getGenesisHash` value, `EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG`. This read-only check confirms the reserve for a stake account. The live delegation walkthrough remains pending.
+
 Next, record live withdrawal and quote observations, device checks and the remaining acceptance evidence in the release checklist before opening the release PR to `main`.
 
 ## Checkpoint before release review
