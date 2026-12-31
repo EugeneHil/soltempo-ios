@@ -14,6 +14,14 @@ The merged tree matches PR #13 head `ad28b95`. [iOS Simulator CI](https://github
 
 On 2026-12-31 at 21:40 UTC, [Tatum Devnet RPC](https://solana-devnet.gateway.tatum.io) and [Solana Devnet RPC](https://api.devnet.solana.com) both returned 844,600 lamports (0.0008446 SOL) for `getMinimumBalanceForRentExemption` with 200 bytes and confirmed commitment. Both returned the same `getGenesisHash` value, `EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG`. This read-only check confirms the reserve for a stake account. The live delegation walkthrough remains pending.
 
+On 2026-12-31 at 23:55 UTC, confirmed Solana Devnet RPC returned four unsigned full-balance simulations at slot 539281591 (epoch 1248, block time 1798761316). Each used the recorded withdrawer, no custodian, and requested the stake account after simulation. No transactions were submitted. Results matched the full withdrawal check in `DevnetRPC.simulate`: success and a zero or closed account.
+
+- `11Bka9jt2sUjnTD38nkqdSuTwmWCkEmW4nqGudhiY2E` had deactivated in epoch 1011. Withdrawing 105877719 lamports left zero.
+- `14WCzy2m8p4U7ycwa2BegXUWPJjfLzMBGBsLLJJr2ox` was actively delegated. Withdrawing 1514942638 lamports failed with `InsufficientFunds`.
+- `85b7TzxjPf9nvVLrBr6uGNkDaPUoJYRRzbtQdtGjzLg` and `AYkiobDoxpoZttkoecGrXfwByQQBv7MjDRs6XT2Us2L` were initialized without delegation. Both returned Stake Program error `0x1` for full withdrawal. The first had a future lockup epoch (2105) and timestamp (1816085304). The second had epoch zero and a future timestamp (1834652327).
+
+For the manual delegation walkthrough, recheck `getVoteAccounts` and use vote account `APsEUZJjrb58KCS6z7rJJAmXB76b9bfAigjDzG242xhr` if still current. At slot 539281617 it was current, eligible for the epoch, with 0% commission, 60361335696174 activated lamports and last vote at slot 539281615. Use disposable accounts for the live walkthrough.
+
 Next, record live withdrawal and quote observations, device checks and the remaining acceptance evidence in the release checklist before opening the release PR to `main`.
 
 ## Checkpoint before release review
