@@ -27,11 +27,19 @@ enum StakeSimulationCheck: Sendable, Equatable {
     }
 }
 
+struct ValidatorDetails: Sendable, Equatable {
+    let identity: WalletAddress
+    let name: String?
+    let commission: UInt64
+    let lastVoteSlot: UInt64
+}
+
 /// Devnet JSON-RPC surface the quote path depends on. Implementations use the
 /// confirmed commitment consistently.
 protocol DevnetRPCSending: Sendable {
     /// The cluster's genesis hash, the identity a pinned endpoint must match.
     func genesisHash() async throws -> String
+    func validatorDetails(for vote: WalletAddress) async throws -> ValidatorDetails
     /// The lamport balance of an address.
     func balance(of address: WalletAddress) async throws -> UInt64
     /// The latest confirmed blockhash and the last block height that accepts it.
@@ -75,6 +83,52 @@ struct DevnetRPC: DevnetRPCSending {
             throw DevnetRPCError.malformedResponse("getGenesisHash result is not a string")
         }
         return hash
+    }
+
+    func validatorDetails(for vote: WalletAddress) async throws -> ValidatorDetails {
+        let method = "getVoteAccounts"
+        let result = try await callRPC(method: method, params: [
+            ["commitment": "confirmed", "votePubkey": vote.value],
+        ])
+        guard let accounts = result as? [String: Any],
+              let current = accounts["current"] as? [[String: Any]],
+              let entry = current.first(where: { $0["votePubkey"] as? String == vote.value }),
+              let node = entry["nodePubkey"] as? String, Base58.decode(node)?.count == 32 else {
+            throw QuoteError.incompleteIntent("Select a current Devnet validator vote account.")
+        }
+        let commission = try scalarValue(from: entry, field: "commission", method: method)
+        guard commission <= 100 else {
+            throw DevnetRPCError.malformedResponse("Invalid validator commission")
+        }
+        let slot = try scalarValue(from: entry, field: "lastVote", method: method)
+        let name = try? await validatorName(identity: node)
+        return ValidatorDetails(identity: WalletAddress(node), name: name, commission: commission, lastVoteSlot: slot)
+    }
+
+    private func validatorName(identity: String) async throws -> String? {
+        let filters: [[String: Any]] = [
+            ["memcmp": ["offset": 1, "bytes": "Va1idator1nfo111111111111111111111111111111"]],
+            ["memcmp": ["offset": 34, "bytes": identity]],
+        ]
+        let result = try await callRPC(method: "getProgramAccounts", params: [
+            "Config1111111111111111111111111111111111111",
+            ["commitment": "confirmed", "encoding": "jsonParsed", "filters": filters],
+        ])
+        guard let entries = result as? [[String: Any]] else { return nil }
+        for entry in entries {
+            guard let account = entry["account"] as? [String: Any],
+                  let data = account["data"] as? [String: Any],
+                  let parsed = data["parsed"] as? [String: Any],
+                  parsed["type"] as? String == "validatorInfo",
+                  let info = parsed["info"] as? [String: Any],
+                  let keys = info["keys"] as? [[String: Any]],
+                  keys.contains(where: { $0["pubkey"] as? String == identity && $0["signer"] as? Bool == true }),
+                  let config = info["configData"] as? [String: Any],
+                  let name = config["name"] as? String else { continue }
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return String(trimmed.prefix(80)) }
+        }
+        return nil
     }
 
     func balance(of address: WalletAddress) async throws -> UInt64 {

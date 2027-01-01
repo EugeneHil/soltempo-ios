@@ -13,9 +13,9 @@ struct ReceiptView: View {
                 .font(DesignTokens.captionFont)
             statusBanner
             row("Operation", receipt.intent.action.rawValue)
-            row("Amount", "\(Self.decimalSOL(receipt.amountLamports)) SOL")
+            row("Amount", "\(decimalSOL(receipt.amountLamports)) SOL")
             if let fee = receipt.feeLamports {
-                row("Message fee (journaled from the review quote)", "\(Self.decimalSOL(fee)) SOL")
+                row("Message fee (journaled from the review quote)", "\(decimalSOL(fee)) SOL")
             } else {
                 row("Message fee", "Not priced at review time")
             }
@@ -76,17 +76,6 @@ struct ReceiptView: View {
                 .font(DesignTokens.monospacedValueFont)
                 .textSelection(.enabled)
         }
-    }
-
-    /// Formats integer lamports as an exact decimal SOL string.
-    private static func decimalSOL(_ lamports: UInt64) -> String {
-        let whole = lamports / 1_000_000_000
-        let fraction = lamports % 1_000_000_000
-        guard fraction > 0 else { return "\(whole)" }
-        var digits = String(fraction)
-        digits = String(repeating: "0", count: 9 - digits.count) + digits
-        while digits.hasSuffix("0") { digits.removeLast() }
-        return "\(whole).\(digits)"
     }
 
     /// A short stable base58 identity for the signature.

@@ -16,6 +16,25 @@ struct TransactionQuote: Sendable, Equatable {
     let lastValidBlockHeight: UInt64
     /// The exact message bytes the fee and simulation were checked against.
     let messageData: Data
+    let validator: ValidatorDetails?
+
+    init(
+        intent: TransactionIntent,
+        feeLamports: UInt64,
+        balanceLamports: UInt64,
+        recentBlockhash: String,
+        lastValidBlockHeight: UInt64,
+        messageData: Data,
+        validator: ValidatorDetails? = nil
+    ) {
+        self.intent = intent
+        self.feeLamports = feeLamports
+        self.balanceLamports = balanceLamports
+        self.recentBlockhash = recentBlockhash
+        self.lastValidBlockHeight = lastValidBlockHeight
+        self.messageData = messageData
+        self.validator = validator
+    }
 
     /// True when the observed chain height crossed the validity bound.
     func isExpired(atHeight height: UInt64) -> Bool {
@@ -229,6 +248,12 @@ actor TransactionQuoter {
         if simulation.failed {
             throw QuoteError.simulationFailed(simulation.errorMessage ?? "simulation failed")
         }
+        let validator: ValidatorDetails?
+        if intent.action == .delegateStake, let vote = intent.voteAccount {
+            validator = try await rpc.validatorDetails(for: vote)
+        } else {
+            validator = nil
+        }
         let height = try await rpc.currentBlockHeight()
         guard height <= blockhash.lastValidBlockHeight else {
             throw QuoteError.expiredBlockhash
@@ -239,7 +264,8 @@ actor TransactionQuoter {
             balanceLamports: balance,
             recentBlockhash: blockhash.blockhash,
             lastValidBlockHeight: blockhash.lastValidBlockHeight,
-            messageData: message
+            messageData: message,
+            validator: validator
         )
     }
 }

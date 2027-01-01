@@ -89,6 +89,10 @@ private final class FlowFakeRPC: DevnetRPCSending, @unchecked Sendable {
         state.withLock { $0.genesisCalls }
     }
 
+    func validatorDetails(for vote: WalletAddress) async throws -> ValidatorDetails {
+        ValidatorDetails(identity: vote, name: "Example", commission: 5, lastVoteSlot: 123)
+    }
+
     func genesisHash() async throws -> String {
         state.withLock { slot in
             slot.genesisCalls += 1

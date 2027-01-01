@@ -87,7 +87,19 @@ struct WalletView: View {
                 .font(DesignTokens.sectionTitleFont)
             Text("Confirming installs the wallet \(challenge.address.value) on this device.")
                 .font(DesignTokens.bodyFont)
+            ForEach(model.backupIndices.indices, id: \.self) { index in
+                SecureField("Word \(model.backupIndices[index] + 1)", text: Binding(
+                    get: { model.backupAnswers.indices.contains(index) ? model.backupAnswers[index] : "" },
+                    set: { value in
+                        if model.backupAnswers.indices.contains(index) { model.backupAnswers[index] = value }
+                    }
+                ))
+                    .textFieldStyle(.roundedBorder)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
             Button("Confirm backup") { Task { await model.confirmBackup() } }
+                .disabled(model.backupAnswers.contains { $0.isEmpty })
                 .buttonStyle(.borderedProminent)
             Button("Cancel") { Task { await model.cancelBackup() } }
         }
@@ -136,6 +148,16 @@ struct WalletView: View {
             Text(address.value)
                 .font(DesignTokens.monospacedValueFont)
                 .textSelection(.enabled)
+            switch model.balance {
+            case .loading:
+                ProgressView("Checking Devnet balance")
+            case .available(let amount):
+                Text("Spendable balance: \(decimalSOL(amount)) SOL")
+            case .unavailable:
+                Text("Devnet balance unavailable. Try refreshing.")
+                    .foregroundStyle(DesignTokens.errorColor)
+            }
+            Button("Refresh balance") { Task { await model.refreshBalance(for: address) } }
             Button("Remove wallet", role: .destructive) {
                 confirmsRemoval = true
             }
@@ -148,6 +170,7 @@ struct WalletView: View {
                 Text("You will need your backup phrase to recover this wallet.")
             }
         }
+        .task(id: address) { await model.refreshBalance(for: address) }
     }
 }
 

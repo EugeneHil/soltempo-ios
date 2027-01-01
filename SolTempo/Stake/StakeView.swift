@@ -124,10 +124,11 @@ struct StakeView: View {
             Text(position.address.value)
                 .font(DesignTokens.monospacedValueFont)
                 .textSelection(.enabled)
-            Text("Activation estimate: \(Self.activationLabel(position.activation)) · balance \(Self.decimalSOL(position.balanceLamports)) SOL")
-                .font(DesignTokens.captionFont)
-
             let rows = model.availability(for: position)
+            let canWithdraw = rows.contains { $0.kind == .withdraw && $0.available }
+            let status = canWithdraw ? "Full withdrawal verified" : Self.activationLabel(position.activation)
+            Text("\(status) · balance \(decimalSOL(position.balanceLamports)) SOL")
+                .font(DesignTokens.captionFont)
             ForEach(rows, id: \.kind) { row in
                 actionRow(row, position: position)
             }
@@ -190,18 +191,8 @@ struct StakeView: View {
         case .inactive: "inactive"
         case .activating: "activating"
         case .active: "active"
-        case .deactivating: "deactivating"
+        case .delegated: "Delegated · effective stake unverified"
+        case .deactivating: "Deactivation requested · check withdrawal availability"
         }
-    }
-
-    /// Formats integer lamports as an exact decimal SOL string.
-    private static func decimalSOL(_ lamports: UInt64) -> String {
-        let whole = lamports / 1_000_000_000
-        let fraction = lamports % 1_000_000_000
-        guard fraction > 0 else { return "\(whole)" }
-        var digits = String(fraction)
-        digits = String(repeating: "0", count: 9 - digits.count) + digits
-        while digits.hasSuffix("0") { digits.removeLast() }
-        return "\(whole).\(digits)"
     }
 }

@@ -66,7 +66,7 @@ final class StakeViewModel {
             throw QuoteError.incompleteIntent("The position changed. Refresh positions and try again.")
         }
         let needsWithdrawalSimulation = action == .withdraw && current.withdrawer == walletAddress
-            && current.delegation?.deactivationEpoch == current.observedEpoch
+            && current.lockupReason == nil && current.delegation?.deactivationEpoch != nil
         guard availability.available || needsWithdrawalSimulation else {
             throw QuoteError.incompleteIntent("The position changed. Refresh positions and try again.")
         }

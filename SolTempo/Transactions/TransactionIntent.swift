@@ -126,3 +126,14 @@ func lamports(fromSOL value: String) throws -> UInt64 {
     }
     return total.partialValue
 }
+
+/// Formats integer lamports as an exact decimal SOL string.
+func decimalSOL(_ lamports: UInt64) -> String {
+    let whole = lamports / 1_000_000_000
+    let fraction = lamports % 1_000_000_000
+    guard fraction > 0 else { return "\(whole)" }
+    var digits = String(fraction)
+    digits = String(repeating: "0", count: 9 - digits.count) + digits
+    while digits.hasSuffix("0") { digits.removeLast() }
+    return "\(whole).\(digits)"
+}

@@ -21,16 +21,16 @@ struct ApprovalView: View {
 
             row("Operation", quote.intent.action.rawValue)
             let amountIsObserved = quote.intent.action == .delegateStake || quote.intent.action == .deactivateStake
-            row(amountIsObserved ? "Observed stake amount" : "Amount", "\(Self.decimalSOL(fromLamports: quote.intent.amountLamports)) SOL")
+            row(amountIsObserved ? "Observed stake amount" : "Amount", "\(decimalSOL(quote.intent.amountLamports)) SOL")
             if let reserve = quote.intent.rentReserveLamports {
-                row("Rent-exempt reserve", "\(Self.decimalSOL(fromLamports: reserve)) SOL")
+                row("Rent-exempt reserve", "\(decimalSOL(reserve)) SOL")
                 if quote.intent.action == .createStake, quote.intent.amountLamports >= reserve {
                     let principal = quote.intent.amountLamports - reserve
-                    row("Balance above reserve", "\(Self.decimalSOL(fromLamports: principal)) SOL")
+                    row("Balance above reserve", "\(decimalSOL(principal)) SOL")
                 }
             }
-            row("Message fee", "\(Self.decimalSOL(fromLamports: quote.feeLamports)) SOL")
-            row("Available balance", "\(Self.decimalSOL(fromLamports: quote.balanceLamports)) SOL")
+            row("Message fee", "\(decimalSOL(quote.feeLamports)) SOL")
+            row("Available balance", "\(decimalSOL(quote.balanceLamports)) SOL")
             row("Wallet", quote.intent.source.value)
             if let stake = quote.intent.stakeAccount {
                 row("Stake account", stake.value)
@@ -40,6 +40,11 @@ struct ApprovalView: View {
                 quote.intent.action == .withdrawStake ? "Withdrawal destination" : "Destination",
                 quote.intent.destination.value
             )
+            if let validator = quote.validator {
+                row("Validator", validator.name ?? "Name unavailable")
+                row("Validator identity", validator.identity.value)
+                row("Commission", "\(validator.commission)% · last vote at slot \(validator.lastVoteSlot)")
+            }
             if let vote = quote.intent.voteAccount {
                 row("Vote account", vote.value)
             }
@@ -70,17 +75,6 @@ struct ApprovalView: View {
                 .font(DesignTokens.monospacedValueFont)
                 .textSelection(.enabled)
         }
-    }
-
-    /// Formats integer lamports as an exact decimal SOL string.
-    private static func decimalSOL(fromLamports lamports: UInt64) -> String {
-        let whole = lamports / 1_000_000_000
-        let fraction = lamports % 1_000_000_000
-        guard fraction > 0 else { return "\(whole)" }
-        var digits = String(fraction)
-        digits = String(repeating: "0", count: 9 - digits.count) + digits
-        while digits.hasSuffix("0") { digits.removeLast() }
-        return "\(whole).\(digits)"
     }
 
     /// A short stable hex identity for the bound message bytes.

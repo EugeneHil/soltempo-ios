@@ -2,14 +2,16 @@ import Foundation
 import WalletCore
 
 /// The warm-up state of a delegation at the observed epoch.
-enum StakeActivation: Sendable, Equatable {
+enum StakeActivation: String, Sendable, Equatable, Codable {
+    /// A delegation exists, but its effective stake has not been measured.
+    case delegated
     /// No delegation, or the delegation fully deactivated.
     case inactive
     /// Delegated this epoch or still warming up.
     case activating
     /// Fully warmed up and not deactivating.
     case active
-    /// Deactivation requested; the stake cools down through the epoch.
+    /// Deactivation was requested. The completion epoch is unknown.
     case deactivating
 }
 
@@ -49,6 +51,9 @@ struct StakePosition: Sendable, Equatable, Codable {
     let observedEpoch: UInt64
     /// The slot of the observation when the source reports one.
     let observedSlot: UInt64?
+    let observedUnixTime: Int64?
+    /// Explicit fixture evidence for playback. Live account bytes omit effective stake.
+    let recordedActivation: StakeActivation?
 
     init(
         address: WalletAddress,
@@ -59,7 +64,9 @@ struct StakePosition: Sendable, Equatable, Codable {
         balanceLamports: UInt64 = 0,
         delegation: StakeDelegation?,
         observedEpoch: UInt64,
-        observedSlot: UInt64?
+        observedSlot: UInt64?,
+        observedUnixTime: Int64? = nil,
+        recordedActivation: StakeActivation? = nil
     ) {
         self.address = address
         self.staker = staker
@@ -70,22 +77,37 @@ struct StakePosition: Sendable, Equatable, Codable {
         self.delegation = delegation
         self.observedEpoch = observedEpoch
         self.observedSlot = observedSlot
+        self.observedUnixTime = observedUnixTime
+        self.recordedActivation = recordedActivation
     }
 
     /// The warm-up state of the delegation at the observed epoch.
     var activation: StakeActivation {
+        if let recordedActivation { return recordedActivation }
         guard let delegation else { return .inactive }
-        if let deactivationEpoch = delegation.deactivationEpoch {
-            return observedEpoch > deactivationEpoch ? .inactive : .deactivating
-        }
-        return delegation.activationEpoch >= observedEpoch ? .activating : .active
+        if delegation.deactivationEpoch != nil { return .deactivating }
+        return delegation.activationEpoch >= observedEpoch ? .activating : .delegated
     }
 
-    /// Lamports still locked in stake: zero only once the delegation is fully
-    /// deactivated (or was never delegated).
-    var effectiveStakeLamports: UInt64 {
-        guard let delegation else { return 0 }
-        return activation == .inactive ? 0 : delegation.stakeLamports
+    /// A live delegation does not encode the effective amount during transitions.
+    var effectiveStakeLamports: UInt64? {
+        switch activation {
+        case .inactive: return 0
+        case .active: return delegation?.stakeLamports
+        case .activating, .delegated, .deactivating: return nil
+        }
+    }
+
+    var lockupReason: String? {
+        guard let lockup else { return nil }
+        if observedEpoch < lockup.epoch {
+            return "The lockup is in force until epoch \(lockup.epoch)."
+        }
+        guard lockup.unixTimestamp > 0 else { return nil }
+        guard let observedUnixTime else { return "The chain clock is unavailable. Refresh to check the lockup." }
+        guard observedUnixTime < lockup.unixTimestamp else { return nil }
+        let end = Date(timeIntervalSince1970: TimeInterval(lockup.unixTimestamp))
+        return "The time lockup lasts until \(end.formatted(date: .abbreviated, time: .standard))."
     }
 
     /// Everything that could move once the chain permits it: the account's

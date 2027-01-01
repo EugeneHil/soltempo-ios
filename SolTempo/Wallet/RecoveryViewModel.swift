@@ -30,6 +30,16 @@ final class RecoveryViewModel {
     /// The phase to restore after an unlock when a flow was interrupted.
     private var phaseBeforeLock: Phase?
 
+    enum Balance: Equatable {
+        case loading
+        case available(UInt64)
+        case unavailable
+    }
+
+    private(set) var balance: Balance = .loading
+    private var balanceRevision = 0
+    private(set) var backupIndices: [Int] = []
+    var backupAnswers: [String] = []
     private(set) var phase: Phase = .empty
     private(set) var errorMessage: String?
     /// Transient recovery input; cleared on cancellation and completion.
@@ -39,6 +49,24 @@ final class RecoveryViewModel {
 
     init(wallet: WalletActor) {
         self.wallet = wallet
+    }
+
+    func refreshBalance(
+        for address: WalletAddress,
+        fetch: @Sendable (WalletAddress) async throws -> UInt64 = { try await DevnetRPC().balance(of: $0) }
+    ) async {
+        guard phase == .active(address) else { return }
+        balanceRevision &+= 1
+        let revision = balanceRevision
+        balance = .loading
+        let result: Balance
+        do {
+            result = .available(try await fetch(address))
+        } catch {
+            result = .unavailable
+        }
+        guard revision == balanceRevision, phase == .active(address), !Task.isCancelled else { return }
+        balance = result
     }
 
     // MARK: Cold start
@@ -70,6 +98,7 @@ final class RecoveryViewModel {
     /// Drops the pending backup challenge and returns to onboarding with
     /// cleared transient state, so onboarding can restart cleanly.
     func cancelBackup() async {
+        clearBackupAnswers()
         if let challenge = pendingChallenge {
             await wallet.discardBackup(challenge)
         }
@@ -80,19 +109,29 @@ final class RecoveryViewModel {
 
     /// Moves the recorded backup into its confirmation step.
     func beginBackupConfirmation() {
-        guard let challenge = pendingChallenge else { return }
+        guard case .backup(let challenge) = phase else { return }
+        backupIndices = Array(challenge.words.indices.shuffled().prefix(3)).sorted()
+        backupAnswers = Array(repeating: "", count: backupIndices.count)
+        errorMessage = nil
         phase = .confirm(challenge)
     }
 
     /// Confirms the recorded backup and installs the pending key.
     func confirmBackup() async {
-        guard let challenge = pendingChallenge else {
+        guard case .confirm(let challenge) = phase, backupIndices.count == 3 else {
             errorMessage = RecoveryErrorText.expiredBackupSession
+            return
+        }
+        let answers = backupAnswers.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        backupAnswers = Array(repeating: "", count: backupIndices.count)
+        guard answers == backupIndices.map({ challenge.words[$0] }) else {
+            errorMessage = "The words do not match. Check your backup and try again."
             return
         }
         errorMessage = nil
         do {
             phase = .active(try await wallet.confirmBackup(challenge))
+            clearBackupAnswers()
         } catch {
             await applyCustodyError(error)
         }
@@ -138,6 +177,8 @@ final class RecoveryViewModel {
             let address = try await wallet.activeAddress()
             if let address {
                 phase = .active(address)
+            } else if case .confirm(let challenge) = phaseBeforeLock {
+                phase = .confirm(challenge)
             } else if phaseBeforeLock == .recovery {
                 phase = .recovery
             } else {
@@ -159,6 +200,8 @@ final class RecoveryViewModel {
             let request = try await wallet.requestRemoval()
             try await wallet.confirmRemoval(request)
             phase = .empty
+            balance = .loading
+            balanceRevision &+= 1
         } catch {
             await applyCustodyError(error)
         }
@@ -170,6 +213,11 @@ final class RecoveryViewModel {
     /// snapshots never show words or recovery input.
     func handleScenePhase(_ phase: ScenePhase) {
         obscuresSensitiveContent = phase != .active
+    }
+
+    private func clearBackupAnswers() {
+        backupIndices = []
+        backupAnswers = []
     }
 
     // MARK: Helpers

@@ -119,8 +119,8 @@ struct StakeAccountDecoderTests {
         #expect(decoded.effectiveStakeLamports == 0)
     }
 
-    @Test("An active delegation decodes with its voter, stake and nil deactivation")
-    func decodesAnActiveDelegation() throws {
+    @Test("A delegation decodes with its voter, stake and nil deactivation")
+    func decodesDelegation() throws {
         let data = StakeFixture.delegated(
             stakeLamports: 3_000_000_000,
             activationEpoch: 10
@@ -138,11 +138,11 @@ struct StakeAccountDecoderTests {
         #expect(delegation.stakeLamports == 3_000_000_000)
         #expect(delegation.activationEpoch == 10)
         #expect(delegation.deactivationEpoch == nil)
-        #expect(decoded.activation == .active)
-        #expect(decoded.effectiveStakeLamports == 3_000_000_000)
+        #expect(decoded.activation == .delegated)
+        #expect(decoded.effectiveStakeLamports == nil)
     }
 
-    @Test("A deactivating delegation stays locked; a passed cooldown unlocks")
+    @Test("Epoch changes alone cannot prove that a cooldown finished")
     func distinguishesDeactivatingFromInactive() throws {
         let data = StakeFixture.delegated(
             stakeLamports: 4_000_000_000,
@@ -157,7 +157,7 @@ struct StakeAccountDecoderTests {
             observedSlot: nil
         ))
         #expect(cooling.activation == .deactivating)
-        #expect(cooling.effectiveStakeLamports == 4_000_000_000)
+        #expect(cooling.effectiveStakeLamports == nil)
 
         let cooled = try #require(try StakeAccountDecoder.decode(
             address: WalletAddress("Stk1111111111111111111111111111111111111"),
@@ -165,8 +165,8 @@ struct StakeAccountDecoderTests {
             observedEpoch: 6,
             observedSlot: nil
         ))
-        #expect(cooled.activation == .inactive)
-        #expect(cooled.effectiveStakeLamports == 0)
+        #expect(cooled.activation == .deactivating)
+        #expect(cooled.effectiveStakeLamports == nil)
     }
 
     @Test("Uninitialized accounts decode to nil")

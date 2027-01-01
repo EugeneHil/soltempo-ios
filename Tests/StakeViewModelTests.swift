@@ -85,6 +85,8 @@ private final class FakeStakeFetching: StakeAccountFetching, @unchecked Sendable
         }
     }
 
+    func currentUnixTime() async throws -> Int64 { 100 }
+
     func currentEpoch() async throws -> UInt64 {
         try state.withLock { slot in
             if let failure = slot.failure { throw failure }
@@ -102,6 +104,10 @@ private final class FakeStakeFetching: StakeAccountFetching, @unchecked Sendable
 
 /// Programmable RPC double for the review flow.
 private final class FakeReviewRPC: DevnetRPCSending, @unchecked Sendable {
+    func validatorDetails(for vote: WalletAddress) async throws -> ValidatorDetails {
+        ValidatorDetails(identity: vote, name: "Example", commission: 5, lastVoteSlot: 123)
+    }
+
     func genesisHash() async throws -> String { DevnetRPC.devnetGenesisHash }
     func balance(of address: WalletAddress) async throws -> UInt64 { 5_000_000_000 }
     func latestBlockhash() async throws -> (blockhash: String, lastValidBlockHeight: UInt64) { (blockhash, 1_000) }

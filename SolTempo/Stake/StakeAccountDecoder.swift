@@ -35,7 +35,8 @@ enum StakeAccountDecoder {
         data: Data,
         observedEpoch: UInt64,
         observedSlot: UInt64?,
-        lamports: UInt64 = 0
+        lamports: UInt64 = 0,
+        observedUnixTime: Int64? = nil
     ) throws -> StakePosition? {
         let bytes = [UInt8](data)
         guard bytes.count >= 4 else { throw StakeDecodeError.tooShort(bytes.count) }
@@ -95,7 +96,8 @@ enum StakeAccountDecoder {
             balanceLamports: lamports,
             delegation: delegation,
             observedEpoch: observedEpoch,
-            observedSlot: observedSlot
+            observedSlot: observedSlot,
+            observedUnixTime: observedUnixTime
         )
     }
 

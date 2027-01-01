@@ -23,6 +23,7 @@ struct RawStakeAccount: Sendable, Equatable {
 protocol StakeAccountFetching: Sendable {
     /// The currently observed epoch.
     func currentEpoch() async throws -> UInt64
+    func currentUnixTime() async throws -> Int64
     /// The serialized stake accounts naming the authority as staker or withdrawer.
     func stakeAccounts(for authority: WalletAddress) async throws -> [RawStakeAccount]
     /// The network's current rent-exempt reserve for a native stake account.
@@ -48,13 +49,18 @@ struct StakeAccounts {
     func list(for wallet: WalletAddress) async throws -> [StakePosition] {
         let epoch = try await fetcher.currentEpoch()
         let accounts = try await fetcher.stakeAccounts(for: wallet)
+        let needsClock = accounts.contains { raw in
+            raw.data.dropFirst(76).prefix(8).contains { $0 != 0 }
+        }
+        let time = needsClock ? try await fetcher.currentUnixTime() : nil
         return try accounts.compactMap { raw in
             try StakeAccountDecoder.decode(
                 address: raw.address,
                 data: raw.data,
                 observedEpoch: epoch,
                 observedSlot: raw.observedSlot,
-                lamports: raw.lamports
+                lamports: raw.lamports,
+                observedUnixTime: time
             )
         }
     }
@@ -64,7 +70,8 @@ struct StakeAccounts {
         for position in positions {
             for action in StakePolicy.actions(for: [position], wallet: wallet) {
                 guard action.kind == .withdraw, position.withdrawer == wallet,
-                      action.available || position.delegation?.deactivationEpoch == position.observedEpoch else {
+                      position.lockupReason == nil,
+                      action.available || position.delegation?.deactivationEpoch != nil else {
                     actions.append(action)
                     continue
                 }
