@@ -182,9 +182,10 @@ struct StakeViewModelTests {
         await model.refresh()
         let position = try #require(model.positions.first)
 
+        fetching.setAccounts([initializedAccount(balance: 4_002_282_880)])
         let intent = try await model.intent(for: .delegate, position: position, voter: voteAccount)
         #expect(intent.action == .delegateStake)
-        #expect(intent.amountLamports == 3_000_000_000)
+        #expect(intent.amountLamports == 4_000_000_000)
         #expect(intent.source == wallet)
         #expect(intent.destination == stakeAccount)
         #expect(intent.voteAccount == voteAccount)

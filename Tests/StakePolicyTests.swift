@@ -110,11 +110,11 @@ struct StakePolicyTests {
 
         let deactivate = try #require(availability(actions, kind: .deactivate, address: stakeAddress))
         #expect(!deactivate.available)
-        #expect(deactivate.unavailableReason == "Deactivation is already in progress; it completes at epoch 5.")
+        #expect(deactivate.unavailableReason == "Deactivation started in epoch 5. Check withdrawal availability after cooldown.")
 
         let withdraw = try #require(availability(actions, kind: .withdraw, address: stakeAddress))
         #expect(!withdraw.available)
-        #expect(withdraw.unavailableReason == "Deactivation cools down at epoch 5; funds stay locked until then.")
+        #expect(withdraw.unavailableReason == "Cooldown started in epoch 5. Check withdrawal availability after the epoch changes.")
     }
 
     @Test("Fully deactivated accounts withdraw for the withdrawer")

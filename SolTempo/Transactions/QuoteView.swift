@@ -66,7 +66,7 @@ struct QuoteView: View {
                         .foregroundStyle(DesignTokens.errorColor)
                 }
 
-                if let draft = flow.draftQuote {
+                if flow.tab == .compose, let draft = flow.draftQuote {
                     ApprovalView(
                         quote: draft,
                         receipt: flow.receipt,

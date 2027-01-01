@@ -24,6 +24,10 @@ struct ApprovalView: View {
             row("Message fee", "\(Self.decimalSOL(fromLamports: quote.feeLamports)) SOL")
             row("Available balance", "\(Self.decimalSOL(fromLamports: quote.balanceLamports)) SOL")
             row("Wallet", quote.intent.source.value)
+            if let stake = quote.intent.stakeAccount {
+                row("Stake account", stake.value)
+            }
+            row("Simulation", "Passed on Devnet")
             row(
                 quote.intent.action == .withdrawStake ? "Withdrawal destination" : "Destination",
                 quote.intent.destination.value
@@ -84,10 +88,16 @@ struct SubmissionReceiptView: View {
         VStack(alignment: .leading, spacing: DesignTokens.spacing) {
             Text(receipt.intent.action.rawValue)
                 .font(DesignTokens.captionFont)
+            Text("Solana Devnet")
+            Text("Stake account: " + (receipt.intent.stakeAccount ?? receipt.intent.destination).value)
+            Text("Wallet: " + receipt.intent.source.value)
             Text(Base58.encode(receipt.signature.bytes))
                 .font(DesignTokens.monospacedValueFont)
                 .textSelection(.enabled)
             status.font(DesignTokens.captionFont)
+            if let url = receipt.explorerURL {
+                Link("Open in Explorer", destination: url)
+            }
         }
     }
 
@@ -98,6 +108,11 @@ struct SubmissionReceiptView: View {
             Text("Pending — the cluster has not reported the outcome yet.").foregroundStyle(.secondary)
         case .confirmed:
             Text("Confirmed.").foregroundStyle(DesignTokens.successColor)
+            if receipt.intent.action == .deactivateStake {
+                Text("Cooldown can take several epochs. Refresh positions to check withdrawal availability.")
+            } else {
+                Text("Refresh positions to see the latest balances and available actions.")
+            }
         case .failed(let message):
             Text("Failed: \(message)").foregroundStyle(DesignTokens.errorColor)
         case .expiredVerifiedNonInclusion:

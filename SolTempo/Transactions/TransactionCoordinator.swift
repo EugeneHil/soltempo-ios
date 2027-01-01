@@ -60,11 +60,16 @@ struct Receipt: Sendable, Equatable {
     let intent: TransactionIntent
     let signature: Signature
     let state: SubmissionState
+
+    var explorerURL: URL? {
+        URL(string: "\(DesignTokens.devnetExplorerTransactionURL)\(Base58.encode(signature.bytes))?cluster=devnet")
+    }
 }
 
 /// Approval failures surfaced to the review UI.
 enum ApprovalError: Error, Equatable {
     case expiredBlockhash
+    case reviewChanged
     /// The journal rejected the atomic write; submission was aborted before
     /// any send.
     case journalWriteFailed
@@ -108,7 +113,11 @@ actor TransactionCoordinator {
     /// reconciliation decides its outcome; the original receipt stays open.
     /// Create intents also carry the staged transient signer that generated
     /// the new stake account address.
-    func approve(_ quote: TransactionQuote, transientSigner: SigningKey? = nil) async throws -> Receipt {
+    func approve(
+        _ quote: TransactionQuote,
+        transientSigner: SigningKey? = nil,
+        isCurrent: @Sendable () async -> Bool = { true }
+    ) async throws -> Receipt {
         let intent = quote.intent
         if inFlight.contains(intent) {
             throw ApprovalError.blockedByUnresolvedIntent
@@ -122,6 +131,10 @@ actor TransactionCoordinator {
         let height = try await sender.currentBlockHeight()
         guard !quote.isExpired(atHeight: height) else {
             throw ApprovalError.expiredBlockhash
+        }
+
+        guard try await wallet.activeAddress() == intent.source, await isCurrent() else {
+            throw ApprovalError.reviewChanged
         }
 
         // Create intents bind the journaled stake account address to the
@@ -141,6 +154,7 @@ actor TransactionCoordinator {
         let signature = try await wallet.sign(
             ApprovedMessage(data: quote.messageData, purpose: intent.action.rawValue)
         )
+        guard await isCurrent() else { throw ApprovalError.reviewChanged }
         let signatures = [signature] + (transientSignature.map { [$0] } ?? [])
         guard quote.messageData.first == UInt8(signatures.count),
               signatures.allSatisfy({ $0.bytes.count == 64 }) else {

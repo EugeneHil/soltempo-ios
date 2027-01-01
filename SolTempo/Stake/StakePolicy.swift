@@ -69,7 +69,7 @@ enum StakePolicy {
         }
         if let deactivationEpoch = position.delegation?.deactivationEpoch {
             if position.activation == .deactivating {
-                return unavailable("Deactivation is already in progress; it completes at epoch \(deactivationEpoch).")
+                return unavailable("Deactivation started in epoch \(deactivationEpoch). Check withdrawal availability after cooldown.")
             }
             return unavailable("This delegation is already fully deactivated.")
         }
@@ -87,7 +87,7 @@ enum StakePolicy {
             return unavailable("Only the withdrawer can withdraw from this account.")
         }
         if let deactivationEpoch = position.delegation?.deactivationEpoch, position.activation == .deactivating {
-            return unavailable("Deactivation cools down at epoch \(deactivationEpoch); funds stay locked until then.")
+            return unavailable("Cooldown started in epoch \(deactivationEpoch). Check withdrawal availability after the epoch changes.")
         }
         if position.effectiveStakeLamports > 0 {
             return unavailable("Stake is still active — deactivate it first and wait for the epoch to pass.")

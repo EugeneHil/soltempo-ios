@@ -21,25 +21,26 @@ struct SolTempoApp: App {
         WindowGroup {
             Group {
                 if case .active(let address) = walletModel.phase {
-                    TabView {
+                    TabView(selection: Binding(get: { flowModel.tab }, set: { flowModel.selectTab($0) })) {
                         NavigationStack { StakeView(flow: flowModel, walletAddress: address) }
+                            .tag(TransactionFlowModel.Tab.stake)
                             .tabItem { Label("Stake", systemImage: "building.columns") }
                         NavigationStack { QuoteView(flow: flowModel, walletAddress: address) }
+                            .tag(TransactionFlowModel.Tab.compose)
                             .tabItem { Label("Compose", systemImage: "square.and.pencil") }
                         WalletView(model: walletModel)
+                            .tag(TransactionFlowModel.Tab.wallet)
                             .tabItem { Label("Wallet", systemImage: "wallet.bifold") }
                     }
                 } else {
                     WalletView(model: walletModel)
                 }
             }
-            .task { await flowModel.reconcile() }
-            .onChange(of: activeWalletAddress) { flowModel.invalidateReview() }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active {
-                    Task { await flowModel.reconcile() }
-                }
+            .task(id: scenePhase == .active ? flowModel.pollRevision : nil) {
+                guard scenePhase == .active else { return }
+                await flowModel.poll()
             }
+            .onChange(of: activeWalletAddress) { flowModel.invalidateReview() }
         }
     }
 

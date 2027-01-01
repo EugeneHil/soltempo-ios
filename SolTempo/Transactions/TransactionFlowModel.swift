@@ -10,6 +10,33 @@ final class TransactionFlowModel {
     private let quoter: TransactionQuoter
     private let coordinator: TransactionCoordinator
     private var reviewRevision = 0
+    enum Tab: Hashable { case stake, compose, wallet }
+    private(set) var tab: Tab = .stake
+    private(set) var pollRevision = 0
+    private(set) var isApproving = false
+    private var draftSigner: SigningKey?
+
+    func selectTab(_ selection: Tab) {
+        guard selection != tab else { return }
+        tab = selection
+        invalidateReview()
+    }
+
+    func retryPolling() {
+        pollRevision &+= 1
+    }
+
+    func poll() async {
+        for attempt in 0..<30 {
+            guard !Task.isCancelled else { return }
+            if attempt > 0 {
+                do { try await Task.sleep(for: .seconds(2)) }
+                catch { return }
+            }
+            await reconcile()
+            guard pendingReceipts.contains(where: { $0.state == .pending }) else { return }
+        }
+    }
 
     /// The receipt of the latest approval, when one succeeded.
     private(set) var receipt: Receipt?
@@ -39,18 +66,18 @@ final class TransactionFlowModel {
     /// Reviews an intent into a bindable quote. Withdrawals must target the
     /// owner's own wallet and are rejected before any network access; Devnet
     /// quote failures surface as actionable review messages without a draft.
-    func review(_ intent: TransactionIntent) async {
-        await review { intent }
+    func review(_ intent: TransactionIntent, signer: SigningKey? = nil) async {
+        await review(signer: signer) { intent }
     }
 
     /// Binds asynchronous intent preparation to the same revision as the quote.
     func review(
         requiresFullWithdrawal: Bool = false,
+        signer: SigningKey? = nil,
         _ prepare: @MainActor () async throws -> TransactionIntent
     ) async {
         invalidateReview()
         let revision = reviewRevision
-        receipt = nil
         do {
             let intent = try await prepare()
             guard revision == reviewRevision else { return }
@@ -63,6 +90,7 @@ final class TransactionFlowModel {
             }
             let quote = try await quoter.quote(intent, requiresFullWithdrawal: requiresFullWithdrawal)
             guard revision == reviewRevision else { return }
+            draftSigner = signer
             draftQuote = quote
         } catch let error as QuoteError {
             guard revision == reviewRevision else { return }
@@ -81,6 +109,8 @@ final class TransactionFlowModel {
 
     func invalidateReview() {
         reviewRevision &+= 1
+        draftSigner = nil
+        receipt = nil
         draftQuote = nil
         errorMessage = nil
     }
@@ -89,21 +119,36 @@ final class TransactionFlowModel {
     /// the current draft — the operation was edited — is rejected; the review
     /// must be repeated for the edited operation. Create intents pass the
     /// staged transient signer that generated the new stake account address.
-    func approve(_ quote: TransactionQuote, transientSigner: SigningKey? = nil) async {
+    func approve(_ quote: TransactionQuote) async {
+        guard !isApproving else { return }
         errorMessage = nil
         guard quote == draftQuote else {
             errorMessage = "The reviewed operation changed. Review it again before approving."
             return
         }
+        let revision = reviewRevision
+        isApproving = true
+        defer { isApproving = false }
         do {
-            receipt = try await coordinator.approve(quote, transientSigner: transientSigner)
+            let submitted = try await coordinator.approve(quote, transientSigner: draftSigner) {
+                await self.reviewRevision == revision
+            }
+            if revision == reviewRevision {
+                receipt = submitted
+                draftSigner = nil
+            }
             await refreshPendingReceipts()
+            retryPolling()
         } catch {
-            guard draftQuote == quote else { return }
+            guard revision == reviewRevision else { return }
             if case ApprovalError.expiredBlockhash = error {
                 invalidateReview()
                 errorMessage = "The quote expired. Review the operation again before signing."
+            } else if case ApprovalError.reviewChanged = error {
+                invalidateReview()
+                errorMessage = "The wallet or review changed. Review the operation again."
             } else if case ApprovalError.blockedByUnresolvedIntent = error {
+                receipt = try? await coordinator.receipt(for: quote.intent)
                 errorMessage = "This operation is already awaiting its outcome; its original receipt stays open."
             } else if case ApprovalError.journalWriteFailed = error {
                 errorMessage = "Could not journal the submission. Nothing was sent; your wallet is unchanged."

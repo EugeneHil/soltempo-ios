@@ -62,7 +62,14 @@ final class StakeViewModel {
         position: StakePosition,
         voter: WalletAddress?
     ) async throws -> TransactionIntent {
-        try await accounts.intent(for: action, position: position, voter: voter)
+        let positions = try await accounts.list(for: walletAddress)
+        guard let current = positions.first(where: { $0.address == position.address }),
+              StakePolicy.actions(for: [current], wallet: walletAddress).contains(where: {
+                  $0.kind == action && ($0.available || (action == .withdraw && current.delegation?.deactivationEpoch == current.observedEpoch))
+              }) else {
+            throw QuoteError.incompleteIntent("The position changed. Refresh positions and try again.")
+        }
+        return try await accounts.intent(for: action, position: current, voter: voter)
     }
 
     /// Composes a create intent and stages its transient signer. The signer

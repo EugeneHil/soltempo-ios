@@ -201,6 +201,35 @@ struct TransactionFlowModelTests {
         #expect(sender.sendCount == 0)
     }
 
+    @Test("Polling confirms the original signature without another submission")
+    func pollingConfirmsOriginalSignature() async throws {
+        let (model, wallet, sender, store, _) = makeModel()
+        let quote = try await review(makeIntent(), in: model)
+        await model.approve(quote)
+        let signature = try #require(model.receipt?.signature)
+        sender.setStatus(.confirmed)
+        await model.poll()
+        #expect(model.receipt?.state == .confirmed)
+        #expect(model.closedReceipts.first?.signature == signature)
+        #expect(model.closedReceipts.first?.explorerURL?.absoluteString ==
+            "https://explorer.solana.com/tx/\(Base58.encode(signature.bytes))?cluster=devnet")
+        #expect(model.pendingReceipts.isEmpty)
+        #expect(try store.records().isEmpty)
+        #expect(wallet.requestCount == 1)
+        #expect(sender.sendCount == 1)
+    }
+
+    @Test("Changing tabs invalidates the previous review")
+    func changingTabsInvalidatesReview() async throws {
+        let (model, wallet, sender, _, _) = makeModel()
+        let quote = try await review(makeIntent(), in: model)
+        model.selectTab(.compose)
+        await model.approve(quote)
+        #expect(model.draftQuote == nil)
+        #expect(wallet.requestCount == 0)
+        #expect(sender.sendCount == 0)
+    }
+
     @Test("Approving a quote surfaces the pending receipt")
     func approvingSurfacesThePendingReceipt() async throws {
         let (model, wallet, sender, store, _) = makeModel()
