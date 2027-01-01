@@ -64,9 +64,13 @@ final class StakeViewModel {
     ) async throws -> TransactionIntent {
         let positions = try await accounts.list(for: walletAddress)
         guard let current = positions.first(where: { $0.address == position.address }),
-              StakePolicy.actions(for: [current], wallet: walletAddress).contains(where: {
-                  $0.kind == action && ($0.available || (action == .withdraw && current.delegation?.deactivationEpoch == current.observedEpoch))
-              }) else {
+              let availability = StakePolicy.actions(for: [current], wallet: walletAddress)
+                .first(where: { $0.kind == action }) else {
+            throw QuoteError.incompleteIntent("The position changed. Refresh positions and try again.")
+        }
+        let needsWithdrawalSimulation = action == .withdraw && current.withdrawer == walletAddress
+            && current.delegation?.deactivationEpoch == current.observedEpoch
+        guard availability.available || needsWithdrawalSimulation else {
             throw QuoteError.incompleteIntent("The position changed. Refresh positions and try again.")
         }
         return try await accounts.intent(for: action, position: current, voter: voter)

@@ -168,13 +168,17 @@ struct TransactionCoordinatorTests {
         )
     }
 
-    private func makeQuote(intent: TransactionIntent, blockhash: String = defaultBlockhash) -> TransactionQuote {
+    private func makeQuote(
+        intent: TransactionIntent,
+        blockhash: String = defaultBlockhash,
+        lastValidHeight: UInt64 = defaultLastValidBlockHeight
+    ) -> TransactionQuote {
         TransactionQuote(
             intent: intent,
             feeLamports: defaultFeeLamports,
             balanceLamports: defaultBalanceLamports,
             recentBlockhash: blockhash,
-            lastValidBlockHeight: defaultLastValidBlockHeight,
+            lastValidBlockHeight: lastValidHeight,
             messageData: (try? StakeMessageAssembler.assemble(intent: intent, recentBlockhash: blockhash)) ?? Data()
         )
     }
@@ -185,6 +189,18 @@ struct TransactionCoordinatorTests {
         let store = InMemoryPendingTransactionStore()
         let coordinator = TransactionCoordinator(sender: sender, wallet: wallet, store: store)
         return (coordinator, wallet, sender, store)
+    }
+
+    @Test("An invalidated review stops approval before signing")
+    func invalidatedApproval() async throws {
+        let (coordinator, wallet, sender, store) = makeStack()
+        let quote = makeQuote(intent: try makeIntent())
+        await #expect(throws: ApprovalError.reviewChanged) {
+            try await coordinator.approve(quote) { false }
+        }
+        #expect(wallet.requestCount == 0)
+        #expect(store.saveCount == 0)
+        #expect(sender.sendCount == 0)
     }
 
     @Test("A double tap reserves one intent and signs exactly once")
@@ -321,7 +337,12 @@ struct TransactionCoordinatorTests {
         #expect(closed.map(\.state) == [.expiredVerifiedNonInclusion])
 
         wallet.rotateSignature()
-        let second = try await coordinator.approve(makeQuote(intent: intent, blockhash: "Cs8KY3PiWrCMAytMsBRQo8EdGbticVtdvufLnb2UhXh"))
+        let fresh = makeQuote(
+            intent: intent,
+            blockhash: "Cs8KY3PiWrCMAytMsBRQo8EdGbticVtdvufLnb2UhXh",
+            lastValidHeight: defaultLastValidBlockHeight + 100
+        )
+        let second = try await coordinator.approve(fresh)
         #expect(second.state == .pending)
         #expect(try store.records().count == 1)
         #expect(wallet.requestCount == 2)

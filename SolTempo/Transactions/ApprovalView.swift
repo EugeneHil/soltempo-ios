@@ -9,6 +9,7 @@ struct ApprovalView: View {
     let quote: TransactionQuote
     let receipt: Receipt?
     let errorMessage: String?
+    let observedAt: Date?
     let onApprove: () -> Void
 
     var body: some View {
@@ -39,7 +40,7 @@ struct ApprovalView: View {
             row("Valid until block", String(quote.lastValidBlockHeight))
 
             if let receipt {
-                SubmissionReceiptView(receipt: receipt)
+                SubmissionReceiptView(receipt: receipt, observedAt: observedAt)
             }
             if let errorMessage {
                 Text(errorMessage)
@@ -83,6 +84,7 @@ struct ApprovalView: View {
 
 struct SubmissionReceiptView: View {
     let receipt: Receipt
+    let observedAt: Date?
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.spacing) {
@@ -95,6 +97,10 @@ struct SubmissionReceiptView: View {
                 .font(DesignTokens.monospacedValueFont)
                 .textSelection(.enabled)
             status.font(DesignTokens.captionFont)
+            if let observedAt {
+                Text("Receipt updated: " + observedAt.formatted(date: .abbreviated, time: .standard))
+                    .font(DesignTokens.captionFont)
+            }
             if let url = receipt.explorerURL {
                 Link("Open in Explorer", destination: url)
             }

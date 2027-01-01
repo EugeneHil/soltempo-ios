@@ -211,11 +211,29 @@ struct TransactionFlowModelTests {
         await model.poll()
         #expect(model.receipt?.state == .confirmed)
         #expect(model.closedReceipts.first?.signature == signature)
+        #expect(model.observedAt[signature.bytes] != nil)
         #expect(model.closedReceipts.first?.explorerURL?.absoluteString ==
             "https://explorer.solana.com/tx/\(Base58.encode(signature.bytes))?cluster=devnet")
         #expect(model.pendingReceipts.isEmpty)
         #expect(try store.records().isEmpty)
         #expect(wallet.requestCount == 1)
+        #expect(sender.sendCount == 1)
+    }
+
+    @Test("Relaunch restores the original Explorer link")
+    func restoredLink() async throws {
+        let (model, wallet, sender, store, rpc) = makeModel()
+        let quote = try await review(makeIntent(), in: model)
+        await model.approve(quote)
+        let original = try #require(model.receipt)
+        let restored = TransactionFlowModel(
+            quoter: TransactionQuoter(rpc: rpc, wallet: wallet),
+            coordinator: TransactionCoordinator(sender: sender, wallet: wallet, store: store)
+        )
+        sender.setStatus(.confirmed)
+        await restored.poll()
+        #expect(restored.closedReceipts.first?.explorerURL == original.explorerURL)
+        #expect(restored.closedReceipts.first?.state == .confirmed)
         #expect(sender.sendCount == 1)
     }
 

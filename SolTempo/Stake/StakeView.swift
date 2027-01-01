@@ -46,6 +46,7 @@ struct StakeView: View {
                         quote: draft,
                         receipt: flow.receipt,
                         errorMessage: flow.errorMessage,
+                        observedAt: flow.receipt.flatMap { flow.observedAt[$0.signature.bytes] },
                         onApprove: {
                             Task { await flow.approve(draft) }
                         }
@@ -57,7 +58,7 @@ struct StakeView: View {
                     $0.intent.source == walletAddress
                         && (flow.draftQuote == nil || $0.signature != flow.receipt?.signature)
                 }, id: \.signature.bytes) { receipt in
-                    SubmissionReceiptView(receipt: receipt)
+                    SubmissionReceiptView(receipt: receipt, observedAt: flow.observedAt[receipt.signature.bytes])
                 }
             }
             .padding(DesignTokens.padding)

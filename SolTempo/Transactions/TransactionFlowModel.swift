@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 import WalletCore
 
@@ -45,6 +46,7 @@ final class TransactionFlowModel {
     /// Receipts closed by reconciliation, in reconciliation order.
     private(set) var closedReceipts: [Receipt] = []
     private(set) var pendingReceipts: [Receipt] = []
+    private(set) var observedAt: [Data: Date] = [:]
     private(set) var errorMessage: String?
 
     init(quoter: TransactionQuoter, coordinator: TransactionCoordinator) {
@@ -56,8 +58,13 @@ final class TransactionFlowModel {
     /// the journal owns the outcome across relaunches.
     func reconcile() async {
         await coordinator.reconcile()
-        closedReceipts = await coordinator.closedReceipts()
+        let closed = await coordinator.closedReceipts()
+        let newReceipts = closed.dropFirst(closedReceipts.count)
+        closedReceipts = closed
         await refreshPendingReceipts()
+        for item in newReceipts {
+            observedAt[item.signature.bytes] = Date()
+        }
         if let current = receipt {
             receipt = (closedReceipts + pendingReceipts).last { $0.signature == current.signature } ?? current
         }
@@ -162,6 +169,9 @@ final class TransactionFlowModel {
 
     private func refreshPendingReceipts() async {
         if let pending = try? await coordinator.pendingReceipts() {
+            for item in pending where !pendingReceipts.contains(item) {
+                observedAt[item.signature.bytes] = Date()
+            }
             pendingReceipts = pending
         }
     }
