@@ -2,7 +2,7 @@
 
 ## Legacy journal compatibility
 
-[PR #20](https://github.com/EugeneHil/soltempo-ios/pull/20) includes a regression test using the original JSON format without a rent reserve. [The failing run](https://github.com/EugeneHil/soltempo-ios/actions/runs/53171966861) on `aa151d1` reproduced a second signature and send. The submission key now excludes rent metadata for journal lookup and concurrent reservations. The original intent, signature, fee and observed state remain attached to the receipt. The review still compares the full quote. Device checks and the comprehension study remain open.
+[PR #20](https://github.com/EugeneHil/soltempo-ios/pull/20) includes a regression test using the original JSON format without a rent reserve. [The failing run](https://github.com/EugeneHil/soltempo-ios/actions/runs/53171966861) on `aa151d1` reproduced a second signature and send. The submission key excludes rent metadata and observed stake for delegation and deactivation. Creation and withdrawal retain their encoded amounts. Journal lookup and concurrent reservations use this key. The original intent, signature, fee and observed state remain attached to the receipt. The review still compares the full quote. Device checks and the comprehension study remain open.
 
 ## P2 — Receipt history and offline replay
 

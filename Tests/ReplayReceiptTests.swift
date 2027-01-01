@@ -130,8 +130,15 @@ struct ReplayPlaybackTests {
 
         #expect(first == second)
         try #require(first.count == 7)
-        #expect(first[0].epoch == 7)
+        #expect(first[0].epoch == 6)
+        #expect(first[0].positions.first?.activation == .activating)
         #expect(first[1].epoch == 7)
+        let activationEpochs = first.compactMap { $0.positions.first?.delegation?.activationEpoch }
+        #expect(activationEpochs == [6, 6, 6, 6, 6, 6])
+        for (previous, next) in zip(first, first.dropFirst()) {
+            #expect(previous.timestamp < next.timestamp)
+            #expect(previous.epoch <= next.epoch)
+        }
         #expect(first[4].epoch == 8)
         #expect(first[0].timestamp == script.events[0].recordedAt)
         #expect(first[1].timestamp == script.events[1].recordedAt)

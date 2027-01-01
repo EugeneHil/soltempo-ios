@@ -71,12 +71,13 @@ struct TransactionIntent: Sendable, Equatable, Hashable, Codable {
         )
     }
 
-    /// The journal and in-flight reservations identify the operation without
-    /// the observed rent. Older journals predate that review metadata.
+    /// Only creation and withdrawal encode a lamport amount in the instruction.
+    /// The rent reserve and observed stake are review metadata across journal versions.
     var submissionKey: TransactionIntent {
-        TransactionIntent(
+        let encodesAmount = action == .createStake || action == .withdrawStake
+        return TransactionIntent(
             action: action,
-            amountLamports: amountLamports,
+            amountLamports: encodesAmount ? amountLamports : 0,
             source: source,
             destination: destination,
             stakeAccount: stakeAccount,

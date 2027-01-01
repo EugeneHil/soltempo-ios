@@ -3,8 +3,8 @@
   "description": "Public fixture for activation, deactivation, premature withdrawal, cooldown and interrupted withdrawal. Addresses are deterministic byte patterns.",
   "events": [
     {
-      "epoch": 7,
-      "recordedAt": "2026-12-01T08:55:00Z",
+      "epoch": 6,
+      "recordedAt": "2026-11-29T08:55:00Z",
       "positions": [
         {
           "address": "3ARMH9zfVCnU2TKiphU4xcEyWdA45fc1sjKEtYMdf3gr",
@@ -16,10 +16,10 @@
           "delegation": {
             "voter": "5KporntzQkHiVMKxnFuUGcwPKhtVdhaFkneEkhnoZi1U",
             "stakeLamports": 4000000000,
-            "activationEpoch": 7,
+            "activationEpoch": 6,
             "deactivationEpoch": null
           },
-          "observedEpoch": 7,
+          "observedEpoch": 6,
           "recordedActivation": "activating",
           "observedSlot": null
         }
@@ -40,7 +40,7 @@
           "delegation": {
             "voter": "5KporntzQkHiVMKxnFuUGcwPKhtVdhaFkneEkhnoZi1U",
             "stakeLamports": 4000000000,
-            "activationEpoch": 1,
+            "activationEpoch": 6,
             "deactivationEpoch": null
           },
           "observedEpoch": 7,
@@ -63,7 +63,7 @@
           "delegation": {
             "voter": "5KporntzQkHiVMKxnFuUGcwPKhtVdhaFkneEkhnoZi1U",
             "stakeLamports": 4000000000,
-            "activationEpoch": 1,
+            "activationEpoch": 6,
             "deactivationEpoch": 7
           },
           "observedEpoch": 7,
@@ -86,7 +86,7 @@
           "delegation": {
             "voter": "5KporntzQkHiVMKxnFuUGcwPKhtVdhaFkneEkhnoZi1U",
             "stakeLamports": 4000000000,
-            "activationEpoch": 1,
+            "activationEpoch": 6,
             "deactivationEpoch": 7
           },
           "observedEpoch": 7,
@@ -98,7 +98,7 @@
     },
     {
       "epoch": 8,
-      "recordedAt": "2026-12-01T09:10:00Z",
+      "recordedAt": "2026-12-03T09:10:00Z",
       "positions": [
         {
           "address": "3ARMH9zfVCnU2TKiphU4xcEyWdA45fc1sjKEtYMdf3gr",
@@ -110,7 +110,7 @@
           "delegation": {
             "voter": "5KporntzQkHiVMKxnFuUGcwPKhtVdhaFkneEkhnoZi1U",
             "stakeLamports": 4000000000,
-            "activationEpoch": 1,
+            "activationEpoch": 6,
             "deactivationEpoch": 7
           },
           "observedEpoch": 8,
@@ -121,7 +121,7 @@
     },
     {
       "epoch": 8,
-      "recordedAt": "2026-12-01T09:11:00Z",
+      "recordedAt": "2026-12-03T09:11:00Z",
       "positions": [
         {
           "address": "3ARMH9zfVCnU2TKiphU4xcEyWdA45fc1sjKEtYMdf3gr",
@@ -133,7 +133,7 @@
           "delegation": {
             "voter": "5KporntzQkHiVMKxnFuUGcwPKhtVdhaFkneEkhnoZi1U",
             "stakeLamports": 4000000000,
-            "activationEpoch": 1,
+            "activationEpoch": 6,
             "deactivationEpoch": 7
           },
           "observedEpoch": 8,
@@ -145,7 +145,7 @@
     },
     {
       "epoch": 8,
-      "recordedAt": "2026-12-01T09:12:00Z",
+      "recordedAt": "2026-12-03T09:12:00Z",
       "positions": [],
       "outcome": "withdrawn"
     }

@@ -248,6 +248,50 @@ struct TransactionCoordinatorTests {
         #expect(sender.sendCount == 0)
     }
 
+    @Test("Observed stake changes cannot bypass a pending operation")
+    func changedObservedStake() async throws {
+        for action in [TransactionIntent.Action.delegateStake, .deactivateStake] {
+            let (coordinator, wallet, sender, store) = makeStack()
+            let initial = try makeIntent(action: action)
+            let first = try await coordinator.approve(makeQuote(intent: initial))
+            let revised = TransactionIntent(
+                action: action, amountLamports: initial.amountLamports + 1_000_000,
+                source: initial.source, destination: initial.destination,
+                voteAccount: initial.voteAccount,
+                rentReserveLamports: action == .delegateStake ? 844_600 : nil
+            )
+            let quote = makeQuote(intent: revised)
+            #expect(quote.messageData == makeQuote(intent: initial).messageData)
+            await #expect(throws: ApprovalError.blockedByUnresolvedIntent) {
+                try await coordinator.approve(quote)
+            }
+            let opened = try await coordinator.receipt(for: revised)
+            #expect(opened == first)
+            #expect(try store.records().count == 1)
+            #expect(wallet.requestCount == 1)
+            #expect(sender.sendCount == 1)
+        }
+    }
+
+    @Test("Funding and withdrawal amounts distinguish different instructions")
+    func explicitAmountsRemainDistinct() {
+        for action in [TransactionIntent.Action.createStake, .withdrawStake] {
+            let owner = WalletAddress(sourceAddress)
+            let target = WalletAddress(destinationAddress)
+            let first = TransactionIntent(
+                action: action, amountLamports: 2_000_000_000, source: owner,
+                destination: action == .withdrawStake ? owner : target,
+                stakeAccount: action == .withdrawStake ? target : nil
+            )
+            let second = TransactionIntent(
+                action: action, amountLamports: 3_000_000_000, source: owner,
+                destination: first.destination, stakeAccount: first.stakeAccount
+            )
+            #expect(first.submissionKey != second.submissionKey)
+            #expect(makeQuote(intent: first).messageData != makeQuote(intent: second).messageData)
+        }
+    }
+
     @Test("An invalidated review stops approval before signing")
     func invalidatedApproval() async throws {
         let (coordinator, wallet, sender, store) = makeStack()
