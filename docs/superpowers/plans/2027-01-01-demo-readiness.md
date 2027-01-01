@@ -27,5 +27,8 @@ Use disposable Devnet accounts. For each change, reproduce the regression, run t
 
 ## P2 — History and learning
 
-- [ ] Persist completed receipts per wallet and distinguish estimated and actual fees. Test relaunch, wallet switching and missing execution metadata.
-- [ ] Expose deterministic offline replay with source labels and no signing or network access. Test every recorded outcome and complete the release checklist and comprehension study.
+- [x] Persist completed receipts per wallet and distinguish estimated and actual fees. Test relaunch, wallet switching and missing execution metadata.
+- [x] Expose deterministic offline replay with source labels and no signing or network access. Test every recorded outcome.
+- [ ] Complete the release checklist and comprehension study.
+
+The [regression run](https://github.com/EugeneHil/soltempo-ios/actions/runs/53131084741) on `e302572` reproduced eight issues in three tests. The [first implementation build](https://github.com/EugeneHil/soltempo-ios/actions/runs/53132111748) on `b2fc8c1` failed on a missing WalletCore import. The [next run](https://github.com/EugeneHil/soltempo-ios/actions/runs/53159704495) and [retry](https://github.com/EugeneHil/soltempo-ios/actions/runs/53159884686) exposed a test double that reused a signature for two messages. The test now rotates signatures and checks both receipts. [Simulator CI](https://github.com/EugeneHil/soltempo-ios/actions/runs/53160998994) on `a93d2bd` passed 144 tests and the coverage gate at 89.79%. [Recovery compatibility](https://github.com/EugeneHil/soltempo-ios/actions/runs/53160998971) passed.

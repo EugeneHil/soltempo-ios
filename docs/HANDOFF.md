@@ -1,5 +1,13 @@
 # SolTempo handoff
 
+## P2 — Receipt history and offline replay
+
+[PR #20](https://github.com/EugeneHil/soltempo-ios/pull/20) includes the P2 changes on `a93d2bd`. [Simulator CI](https://github.com/EugeneHil/soltempo-ios/actions/runs/53160998994) passed 144 tests with 89.79% weighted coverage. [Recovery compatibility](https://github.com/EugeneHil/soltempo-ios/actions/runs/53160998971) passed. On Windows, `git diff --check` and `node scripts/verify-recovery-vector.mjs` passed.
+
+The app persists completed receipts before removing pending entries. A retry deduplicates by signature. The Stake screen filters by the active wallet. The reviewed fee is an estimate. The actual fee comes from confirmed transaction metadata when available.
+
+Open Wallet and select Offline replay. The app cancels live polling and plays seven recorded observations, including an early withdrawal failure, interruption and withdrawal confirmation. Exit replay to return to live mode. Next, run the [release checklist](e2e-checklist.md) with a funded disposable wallet on Devnet, verify the offline scenario and accessibility on a device, then conduct the [comprehension study](research/interview-guide.md). The RPC faucet returned HTTP 410 during the last funding attempt.
+
 ## Demo readiness
 
 [PR #20](https://github.com/EugeneHil/soltempo-ios/pull/20) on `fix/ST-8-demo-readiness` contains the P0 changes. See the [priority plan](superpowers/plans/2027-01-01-demo-readiness.md) for CI evidence. The first run failed because the replacement quote reused an expired height. The corrected fixture and added tests passed on `f640c73` with 129 Swift tests and 88.94% coverage. The remaining P0 step is the owner-run Devnet walkthrough in [the release checklist](e2e-checklist.md). Record the original signature and check the Explorer link after relaunch.
@@ -10,7 +18,7 @@ The [latest P0 simulator run](https://github.com/EugeneHil/soltempo-ios/actions/
 
 P1 reads rent and minimum delegation during intent preparation. The creation signer stays local to the same review revision as the network response. [CI](https://github.com/EugeneHil/soltempo-ios/actions/runs/53128701085) on `5d6716f` passed 131 Swift tests with 89.07% coverage. [The follow-up](https://github.com/EugeneHil/soltempo-ios/actions/runs/53129381966) on `25d80d0` passed 138 Swift tests with 89.21% coverage. It adds conservative live activation labels, confirmed block time for lockups, a three-word backup check, balance states and validator details. The live validator lookup matched the published name blueshift, commission 100% and last vote slot 539448767. A validator without a published name still displays its identity and vote account.
 
-The remaining device checks are the live Devnet walkthrough and VoiceOver and Dynamic Type. The RPC faucet is unavailable. Use an owner-prepared, funded disposable wallet for the live walkthrough. The next implementation item is P2 receipt history with per-wallet isolation and estimated versus actual fees.
+The remaining device checks are the live Devnet walkthrough and VoiceOver and Dynamic Type. The RPC faucet is unavailable. Use an owner-prepared, funded disposable wallet for the live walkthrough.
 
 ## Release review checkpoint
 
