@@ -19,7 +19,7 @@ struct TransactionQuote: Sendable, Equatable {
 
     /// True when the observed chain height crossed the validity bound.
     func isExpired(atHeight height: UInt64) -> Bool {
-        height >= lastValidBlockHeight
+        height > lastValidBlockHeight
     }
 }
 
@@ -230,7 +230,7 @@ actor TransactionQuoter {
             throw QuoteError.simulationFailed(simulation.errorMessage ?? "simulation failed")
         }
         let height = try await rpc.currentBlockHeight()
-        guard height < blockhash.lastValidBlockHeight else {
+        guard height <= blockhash.lastValidBlockHeight else {
             throw QuoteError.expiredBlockhash
         }
         return TransactionQuote(

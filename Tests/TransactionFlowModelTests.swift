@@ -188,6 +188,19 @@ struct TransactionFlowModelTests {
         return (model, wallet, sender, store, rpc)
     }
 
+    @Test("Expiry during review requires a fresh quote before signing")
+    func expiryBeforeApproval() async throws {
+        let (model, wallet, sender, store, _) = makeModel()
+        let quote = try await review(makeIntent(), in: model)
+        sender.setHeight(quote.lastValidBlockHeight + 1)
+        await model.approve(quote)
+        #expect(model.draftQuote == nil)
+        #expect(model.errorMessage != nil)
+        #expect(wallet.requestCount == 0)
+        #expect(try store.records().isEmpty)
+        #expect(sender.sendCount == 0)
+    }
+
     @Test("Approving a quote surfaces the pending receipt")
     func approvingSurfacesThePendingReceipt() async throws {
         let (model, wallet, sender, store, _) = makeModel()

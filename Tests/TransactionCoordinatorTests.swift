@@ -253,7 +253,7 @@ struct TransactionCoordinatorTests {
         let receipt = try await coordinator.approve(makeQuote(intent: intent))
 
         sender.setStatus(.notFound)
-        sender.setHeight(defaultLastValidBlockHeight - 1)
+        sender.setHeight(defaultLastValidBlockHeight)
         await coordinator.reconcile()
 
         #expect(try store.records().count == 1)
@@ -270,7 +270,7 @@ struct TransactionCoordinatorTests {
 
         sender.setStatus(.notFound)
         sender.setCoverage(.unavailable)
-        sender.setHeight(defaultLastValidBlockHeight)
+        sender.setHeight(defaultLastValidBlockHeight + 1)
         await coordinator.reconcile()
 
         await #expect(throws: ApprovalError.blockedByUnresolvedIntent) {
@@ -291,7 +291,7 @@ struct TransactionCoordinatorTests {
 
         sender.setStatus(.notFound)
         sender.setCoverage(.unavailable)
-        sender.setHeight(defaultLastValidBlockHeight)
+        sender.setHeight(defaultLastValidBlockHeight + 1)
         await coordinator.reconcile()
         #expect(try store.records().count == 1)
 
@@ -313,7 +313,7 @@ struct TransactionCoordinatorTests {
 
         sender.setStatus(.notFound)
         sender.setCoverage(.covered)
-        sender.setHeight(defaultLastValidBlockHeight)
+        sender.setHeight(defaultLastValidBlockHeight + 1)
         await coordinator.reconcile()
 
         #expect(try store.records().isEmpty)

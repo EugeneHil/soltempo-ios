@@ -99,7 +99,11 @@ final class TransactionFlowModel {
             receipt = try await coordinator.approve(quote, transientSigner: transientSigner)
             await refreshPendingReceipts()
         } catch {
-            if case ApprovalError.blockedByUnresolvedIntent = error {
+            guard draftQuote == quote else { return }
+            if case ApprovalError.expiredBlockhash = error {
+                invalidateReview()
+                errorMessage = "The quote expired. Review the operation again before signing."
+            } else if case ApprovalError.blockedByUnresolvedIntent = error {
                 errorMessage = "This operation is already awaiting its outcome; its original receipt stays open."
             } else if case ApprovalError.journalWriteFailed = error {
                 errorMessage = "Could not journal the submission. Nothing was sent; your wallet is unchanged."

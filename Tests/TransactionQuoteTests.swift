@@ -257,7 +257,7 @@ struct TransactionQuoteTests {
     @Test("An expired blockhash requires a refreshed quote")
     func expiredQuoteIsRejected() async throws {
         let rpc = FakeRPC()
-        rpc.setCurrentHeight(defaultLastValidBlockHeight)
+        rpc.setCurrentHeight(defaultLastValidBlockHeight + 1)
         let wallet = CountingWallet()
         let quoter = TransactionQuoter(rpc: rpc, wallet: wallet)
         let intent = try makeIntent()
@@ -311,7 +311,8 @@ struct TransactionQuoteTests {
 
         #expect(rpc.pricedMessages == [quote.messageData])
         #expect(!quote.isExpired(atHeight: quote.lastValidBlockHeight - 1))
-        #expect(quote.isExpired(atHeight: quote.lastValidBlockHeight))
+        #expect(!quote.isExpired(atHeight: quote.lastValidBlockHeight))
+        #expect(quote.isExpired(atHeight: quote.lastValidBlockHeight + 1))
         #expect(wallet.requestCount == 0)
     }
 }

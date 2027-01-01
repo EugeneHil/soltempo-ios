@@ -1,5 +1,9 @@
 # SolTempo handoff
 
+## Demo readiness
+
+Continue on `fix/ST-8-demo-readiness` using the [priority plan](superpowers/plans/2027-01-01-demo-readiness.md). The first P0 change checks expiry before signing and treats the last valid height as inclusive. Regression tests are written. Windows lacks Xcode and Swift. Run the native suite and coverage gate on macOS before checking off the first item. Next, bind each review to its screen and signer.
+
 ## Release review checkpoint
 
 Review of `develop` at `43b033f` against `main` at `fae3602` found release blockers. The corrective branch is `fix/ST-8-release-review`. It includes the legacy transaction envelopes for simulation and submission, the writable fee payer and wallet funding check, corrected stake account bytes and withdrawer filter, conservative post-expiry reconciliation, journal corruption handling, restored pending receipts, validator vote input, and the unrounded coverage threshold.

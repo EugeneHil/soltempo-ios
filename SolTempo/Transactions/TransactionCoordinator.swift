@@ -64,6 +64,7 @@ struct Receipt: Sendable, Equatable {
 
 /// Approval failures surfaced to the review UI.
 enum ApprovalError: Error, Equatable {
+    case expiredBlockhash
     /// The journal rejected the atomic write; submission was aborted before
     /// any send.
     case journalWriteFailed
@@ -117,6 +118,11 @@ actor TransactionCoordinator {
         }
         inFlight.insert(intent)
         defer { inFlight.remove(intent) }
+
+        let height = try await sender.currentBlockHeight()
+        guard !quote.isExpired(atHeight: height) else {
+            throw ApprovalError.expiredBlockhash
+        }
 
         // Create intents bind the journaled stake account address to the
         // staged transient signer: the address must be the staged key's, and
@@ -231,7 +237,7 @@ actor TransactionCoordinator {
             return .pending
         case .notFound:
             let height = try await sender.currentBlockHeight()
-            guard height >= record.lastValidBlockHeight else {
+            guard height > record.lastValidBlockHeight else {
                 return .pending
             }
             switch try await sender.historyCoverage(for: record.signature) {
