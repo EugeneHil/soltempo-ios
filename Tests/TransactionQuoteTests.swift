@@ -52,6 +52,10 @@ private final class FakeRPC: DevnetRPCSending, @unchecked Sendable {
         state.withLock { $0.simulationCheck }
     }
 
+    func validatorDetails(for vote: WalletAddress) async throws -> ValidatorDetails {
+        ValidatorDetails(identity: vote, name: "Example", commission: 5, lastVoteSlot: 123)
+    }
+
     func genesisHash() async throws -> String {
         state.withLock { $0.genesis }
     }
@@ -118,7 +122,9 @@ struct TransactionQuoteTests {
         let rpc = FakeRPC()
         let quoter = TransactionQuoter(rpc: rpc, wallet: CountingWallet())
         let delegate = try makeIntent()
-        _ = try await quoter.quote(delegate)
+        let reviewed = try await quoter.quote(delegate)
+        #expect(reviewed.validator?.commission == 5)
+        #expect(reviewed.validator?.lastVoteSlot == 123)
         #expect(rpc.simulationCheck == .stakeAmount(delegate.destination, delegate.amountLamports))
 
         let owner = WalletAddress(sourceAddress)
@@ -257,7 +263,7 @@ struct TransactionQuoteTests {
     @Test("An expired blockhash requires a refreshed quote")
     func expiredQuoteIsRejected() async throws {
         let rpc = FakeRPC()
-        rpc.setCurrentHeight(defaultLastValidBlockHeight)
+        rpc.setCurrentHeight(defaultLastValidBlockHeight + 1)
         let wallet = CountingWallet()
         let quoter = TransactionQuoter(rpc: rpc, wallet: wallet)
         let intent = try makeIntent()
@@ -311,7 +317,8 @@ struct TransactionQuoteTests {
 
         #expect(rpc.pricedMessages == [quote.messageData])
         #expect(!quote.isExpired(atHeight: quote.lastValidBlockHeight - 1))
-        #expect(quote.isExpired(atHeight: quote.lastValidBlockHeight))
+        #expect(!quote.isExpired(atHeight: quote.lastValidBlockHeight))
+        #expect(quote.isExpired(atHeight: quote.lastValidBlockHeight + 1))
         #expect(wallet.requestCount == 0)
     }
 }

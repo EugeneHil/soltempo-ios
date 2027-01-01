@@ -1,4 +1,5 @@
 import Foundation
+import WalletCore
 
 /// Durable JSON journal for pending submissions, stored in Application Support
 /// with atomic (write-temp-then-rename) saves. Records survive relaunches, so
@@ -25,7 +26,8 @@ struct FilePendingTransactionStore: PendingTransactionStore {
 
     func save(_ record: PendingTransactionRecord) throws {
         var records = try readRecords()
-        records.removeAll { $0.intent == record.intent }
+        let key = record.intent.submissionKey
+        records.removeAll { $0.intent.submissionKey == key }
         records.append(record)
         try write(records)
     }
@@ -40,10 +42,6 @@ struct FilePendingTransactionStore: PendingTransactionStore {
         try write(records)
     }
 
-    func record(for intent: TransactionIntent) throws -> PendingTransactionRecord? {
-        try readRecords().first { $0.intent == intent }
-    }
-
     // MARK: Persistence
 
     private func readRecords() throws -> [PendingTransactionRecord] {
@@ -55,7 +53,36 @@ struct FilePendingTransactionStore: PendingTransactionStore {
     /// Atomically replaces the journal: data is written to a temporary file
     /// and renamed, so a crash mid-write never leaves a torn journal.
     private func write(_ records: [PendingTransactionRecord]) throws {
+        try FileManager.default.createDirectory(at: journalURL.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
         let data = try JSONEncoder().encode(records)
         try data.write(to: journalURL, options: .atomic)
+    }
+}
+
+extension FilePendingTransactionStore {
+    private var historyURL: URL {
+        journalURL.deletingLastPathComponent().appendingPathComponent("completed-receipts.json")
+    }
+
+    // Persist first so an interruption leaves the original submission blocked.
+    func complete(_ record: PendingTransactionRecord, receipt: Receipt) throws {
+        var completed = try history()
+        if !completed.contains(where: { $0.signature == receipt.signature }) {
+            completed.append(receipt)
+            try JSONEncoder().encode(completed).write(to: historyURL, options: .atomic)
+        }
+        try remove(record)
+    }
+
+    func history() throws -> [Receipt] {
+        guard FileManager.default.fileExists(atPath: historyURL.path) else { return [] }
+        return try JSONDecoder().decode([Receipt].self, from: Data(contentsOf: historyURL))
+    }
+}
+
+extension Array where Element == Receipt {
+    func forWallet(_ wallet: WalletAddress) -> [Receipt] {
+        filter { $0.intent.source == wallet }
     }
 }

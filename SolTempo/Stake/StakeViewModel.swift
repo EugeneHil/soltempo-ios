@@ -19,9 +19,6 @@ final class StakeViewModel {
     /// The listing failure, when the last refresh failed. A failed listing
     /// keeps the previous positions until a fresh one succeeds.
     private(set) var loadError: String?
-    /// The staged transient signer of a pending create intent.
-    private(set) var pendingCreateSigner: SigningKey?
-
     private let accounts: StakeAccounts
     private var refreshRevision = 0
 
@@ -62,22 +59,21 @@ final class StakeViewModel {
         position: StakePosition,
         voter: WalletAddress?
     ) async throws -> TransactionIntent {
-        try await accounts.intent(for: action, position: position, voter: voter)
+        let positions = try await accounts.list(for: walletAddress)
+        guard let current = positions.first(where: { $0.address == position.address }),
+              let availability = StakePolicy.actions(for: [current], wallet: walletAddress)
+                .first(where: { $0.kind == action }) else {
+            throw QuoteError.incompleteIntent("The position changed. Refresh positions and try again.")
+        }
+        let needsWithdrawalSimulation = action == .withdraw && current.withdrawer == walletAddress
+            && current.lockupReason == nil && current.delegation?.deactivationEpoch != nil
+        guard availability.available || needsWithdrawalSimulation else {
+            throw QuoteError.incompleteIntent("The position changed. Refresh positions and try again.")
+        }
+        return try await accounts.intent(for: action, position: current, voter: voter)
     }
 
-    /// Composes a create intent and stages its transient signer. The signer
-    /// must be handed to the approval so the journaled address and the
-    /// signing key stay bound; it is consumed once at approval time.
-    func createIntent(fundingSOL: String) throws -> TransactionIntent {
-        let staged = try StakeInstructions.makeCreateIntent(payer: walletAddress, fundingSOL: fundingSOL)
-        pendingCreateSigner = staged.transientSigner
-        return staged.intent
-    }
-
-    /// Consumes the staged create signer after its approval.
-    func consumeCreateSigner() -> SigningKey? {
-        let signer = pendingCreateSigner
-        pendingCreateSigner = nil
-        return signer
+    func createIntent(fundingSOL: String) async throws -> (intent: TransactionIntent, transientSigner: SigningKey) {
+        try await accounts.createIntent(payer: walletAddress, fundingSOL: fundingSOL)
     }
 }

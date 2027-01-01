@@ -51,6 +51,7 @@
 		010000000000000000000028 /* ReplayReceiptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000002A /* ReplayReceiptTests.swift */; };
 		010000000000000000000029 /* stake-replay-v1.json in Resources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000002B /* stake-replay-v1.json */; };
 		01000000000000000000002A /* ReceiptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000002C /* ReceiptView.swift */; };
+		01000000000000000000002B /* stake-replay-v1.json in Resources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000002B /* stake-replay-v1.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -307,7 +308,7 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		070000000000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		070000000000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (01000000000000000000002B /* stake-replay-v1.json in Resources */,); runOnlyForDeploymentPostprocessing = 0; };
 		070000000000000000000002 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;

@@ -42,9 +42,6 @@ enum StakePolicy {
         func unavailable(_ reason: String) -> StakeActionAvailability {
             StakeActionAvailability(kind: .delegate, position: position.address, available: false, unavailableReason: reason)
         }
-        if let lockup = position.lockup, position.observedEpoch < lockup.epoch {
-            return unavailable("The lockup is in force until epoch \(lockup.epoch).")
-        }
         guard position.staker == wallet else {
             return unavailable("Only the staker can delegate this account.")
         }
@@ -58,9 +55,6 @@ enum StakePolicy {
         func unavailable(_ reason: String) -> StakeActionAvailability {
             StakeActionAvailability(kind: .deactivate, position: position.address, available: false, unavailableReason: reason)
         }
-        if let lockup = position.lockup, position.observedEpoch < lockup.epoch {
-            return unavailable("The lockup is in force until epoch \(lockup.epoch).")
-        }
         guard position.staker == wallet else {
             return unavailable("Only the staker can deactivate this account.")
         }
@@ -68,10 +62,7 @@ enum StakePolicy {
             return unavailable("This account was never delegated.")
         }
         if let deactivationEpoch = position.delegation?.deactivationEpoch {
-            if position.activation == .deactivating {
-                return unavailable("Deactivation is already in progress; it completes at epoch \(deactivationEpoch).")
-            }
-            return unavailable("This delegation is already fully deactivated.")
+            return unavailable("Deactivation started in epoch \(deactivationEpoch). Check withdrawal availability after cooldown.")
         }
         return StakeActionAvailability(kind: .deactivate, position: position.address, available: true, unavailableReason: nil)
     }
@@ -80,16 +71,14 @@ enum StakePolicy {
         func unavailable(_ reason: String) -> StakeActionAvailability {
             StakeActionAvailability(kind: .withdraw, position: position.address, available: false, unavailableReason: reason)
         }
-        if let lockup = position.lockup, position.observedEpoch < lockup.epoch {
-            return unavailable("The lockup is in force until epoch \(lockup.epoch).")
-        }
+        if let reason = position.lockupReason { return unavailable(reason) }
         guard position.withdrawer == wallet else {
             return unavailable("Only the withdrawer can withdraw from this account.")
         }
         if let deactivationEpoch = position.delegation?.deactivationEpoch, position.activation == .deactivating {
-            return unavailable("Deactivation cools down at epoch \(deactivationEpoch); funds stay locked until then.")
+            return unavailable("Cooldown started in epoch \(deactivationEpoch). Check withdrawal availability after the epoch changes.")
         }
-        if position.effectiveStakeLamports > 0 {
+        if position.activation != .inactive {
             return unavailable("Stake is still active — deactivate it first and wait for the epoch to pass.")
         }
         return StakeActionAvailability(kind: .withdraw, position: position.address, available: true, unavailableReason: nil)

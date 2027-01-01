@@ -17,7 +17,8 @@ private func makePosition(
     stakeLamports: UInt64? = nil,
     activationEpoch: UInt64 = 1,
     deactivationEpoch: UInt64? = nil,
-    observedEpoch: UInt64
+    observedEpoch: UInt64,
+    observedUnixTime: Int64? = nil
 ) -> StakePosition {
     let delegation = stakeLamports.map {
         StakeDelegation(
@@ -35,7 +36,8 @@ private func makePosition(
         rentExemptReserveLamports: rentExemptReserve,
         delegation: delegation,
         observedEpoch: observedEpoch,
-        observedSlot: nil
+        observedSlot: nil,
+        observedUnixTime: observedUnixTime
     )
 }
 
@@ -110,15 +112,15 @@ struct StakePolicyTests {
 
         let deactivate = try #require(availability(actions, kind: .deactivate, address: stakeAddress))
         #expect(!deactivate.available)
-        #expect(deactivate.unavailableReason == "Deactivation is already in progress; it completes at epoch 5.")
+        #expect(deactivate.unavailableReason == "Deactivation started in epoch 5. Check withdrawal availability after cooldown.")
 
         let withdraw = try #require(availability(actions, kind: .withdraw, address: stakeAddress))
         #expect(!withdraw.available)
-        #expect(withdraw.unavailableReason == "Deactivation cools down at epoch 5; funds stay locked until then.")
+        #expect(withdraw.unavailableReason == "Cooldown started in epoch 5. Check withdrawal availability after the epoch changes.")
     }
 
-    @Test("Fully deactivated accounts withdraw for the withdrawer")
-    func fullyDeactivatedAccountsWithdraw() throws {
+    @Test("A later epoch still requires chain verification")
+    func laterEpochRequiresVerification() throws {
         let position = makePosition(
             stakeLamports: 4_000_000_000,
             activationEpoch: 1,
@@ -128,11 +130,10 @@ struct StakePolicyTests {
         let actions = StakePolicy.actions(for: [position], wallet: wallet)
 
         let withdraw = try #require(availability(actions, kind: .withdraw, address: stakeAddress))
-        #expect(withdraw.available)
-
+        #expect(!withdraw.available)
         let deactivate = try #require(availability(actions, kind: .deactivate, address: stakeAddress))
         #expect(!deactivate.available)
-        #expect(deactivate.unavailableReason == "This delegation is already fully deactivated.")
+        #expect(deactivate.unavailableReason == "Deactivation started in epoch 5. Check withdrawal availability after cooldown.")
     }
 
     @Test("Withdrawal requires the withdrawer authority even when the stake is free")
@@ -160,8 +161,8 @@ struct StakePolicyTests {
         #expect(deactivate.unavailableReason == "Only the staker can deactivate this account.")
     }
 
-    @Test("A lockup gates every action until its epoch passes")
-    func lockupsGateEveryActionUntilTheEpochPasses() throws {
+    @Test("An epoch lockup blocks withdrawal and permits stake authority actions")
+    func epochLockupGatesWithdrawal() throws {
         let locked = makePosition(
             lockup: StakeLockup(unixTimestamp: 0, epoch: 9, custodian: StakeFixture.custodian),
             stakeLamports: nil,
@@ -169,8 +170,10 @@ struct StakePolicyTests {
         )
         let lockedActions = StakePolicy.actions(for: [locked], wallet: wallet)
         let delegate = try #require(availability(lockedActions, kind: .delegate, address: stakeAddress))
-        #expect(!delegate.available)
-        #expect(delegate.unavailableReason == "The lockup is in force until epoch 9.")
+        #expect(delegate.available)
+        let delegated = makePosition(lockup: locked.lockup, stakeLamports: 2_000_000_000, observedEpoch: 5)
+        let delegatedActions = StakePolicy.actions(for: [delegated], wallet: wallet)
+        #expect(delegatedActions.first { $0.kind == .deactivate }?.available == true)
         let withdraw = try #require(availability(lockedActions, kind: .withdraw, address: stakeAddress))
         #expect(!withdraw.available)
         #expect(withdraw.unavailableReason == "The lockup is in force until epoch 9.")
@@ -185,6 +188,22 @@ struct StakePolicyTests {
         #expect(releasedDelegate.available)
         let releasedWithdraw = try #require(availability(releasedActions, kind: .withdraw, address: stakeAddress))
         #expect(releasedWithdraw.available)
+    }
+
+    @Test("Timestamp lockups require a chain clock even when the epoch has passed")
+    func timestampLockup() {
+        let lockup = StakeLockup(unixTimestamp: 100, epoch: 5, custodian: StakeFixture.custodian)
+        for time in [nil, 99, 100] as [Int64?] {
+            let position = makePosition(lockup: lockup, observedEpoch: 10, observedUnixTime: time)
+            let actions = StakePolicy.actions(for: [position], wallet: wallet)
+            #expect(actions.first { $0.kind == .withdraw }?.available == (time == 100))
+            #expect(actions.first { $0.kind == .delegate }?.available == true)
+            let delegated = makePosition(
+                lockup: lockup, stakeLamports: 2_000_000_000, observedEpoch: 10, observedUnixTime: time
+            )
+            let delegatedActions = StakePolicy.actions(for: [delegated], wallet: wallet)
+            #expect(delegatedActions.first { $0.kind == .deactivate }?.available == true)
+        }
     }
 
     @Test("Policy reports every action for every position")

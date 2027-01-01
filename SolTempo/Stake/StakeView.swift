@@ -26,6 +26,10 @@ struct StakeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: DesignTokens.spacing) {
                 header
+                Button("Refresh positions and receipts") {
+                    flow.retryPolling()
+                    Task { await model.refresh() }
+                }
                 createSection
                 TextField("Validator vote account", text: $voteAccountText)
                     .textFieldStyle(.roundedBorder)
@@ -37,28 +41,34 @@ struct StakeView: View {
                         .font(DesignTokens.captionFont)
                         .foregroundStyle(DesignTokens.errorColor)
                 }
-                if let draft = flow.draftQuote {
+                if flow.tab == .stake, let draft = flow.draftQuote {
                     ApprovalView(
                         quote: draft,
                         receipt: flow.receipt,
                         errorMessage: flow.errorMessage,
+                        observedAt: flow.receipt.flatMap { flow.observedAt[$0.signature.bytes] },
                         onApprove: {
-                            Task { await flow.approve(draft, transientSigner: model.consumeCreateSigner()) }
+                            Task { await flow.approve(draft) }
                         }
                     )
                 } else if let error = flow.errorMessage {
                     Text(error).font(DesignTokens.captionFont).foregroundStyle(DesignTokens.errorColor)
                 }
-                ForEach((flow.pendingReceipts + flow.closedReceipts).filter {
-                    $0.intent.source == walletAddress
-                        && (flow.draftQuote == nil || $0.signature != flow.receipt?.signature)
+                ForEach((flow.pendingReceipts + flow.closedReceipts).forWallet(walletAddress).filter {
+                    flow.draftQuote == nil || $0.signature != flow.receipt?.signature
                 }, id: \.signature.bytes) { receipt in
-                    SubmissionReceiptView(receipt: receipt)
+                    SubmissionReceiptView(receipt: receipt, observedAt: flow.observedAt[receipt.signature.bytes])
                 }
             }
             .padding(DesignTokens.padding)
         }
-        .task { await model.refresh() }
+        .task(id: flow.closedReceipts.filter { $0.intent.source == walletAddress && $0.state == .confirmed }.count) {
+            await model.refresh()
+        }
+        .refreshable {
+            flow.retryPolling()
+            await model.refresh()
+        }
         .onChange(of: fundingText) { flow.invalidateReview() }
         .onChange(of: voteAccountText) { flow.invalidateReview() }
     }
@@ -113,10 +123,11 @@ struct StakeView: View {
             Text(position.address.value)
                 .font(DesignTokens.monospacedValueFont)
                 .textSelection(.enabled)
-            Text("Activation estimate: \(Self.activationLabel(position.activation)) · balance \(Self.decimalSOL(position.balanceLamports)) SOL")
-                .font(DesignTokens.captionFont)
-
             let rows = model.availability(for: position)
+            let canWithdraw = rows.contains { $0.kind == .withdraw && $0.available }
+            let status = canWithdraw ? "Full withdrawal verified" : Self.activationLabel(position.activation)
+            Text("\(status) · balance \(decimalSOL(position.balanceLamports)) SOL")
+                .font(DesignTokens.captionFont)
             ForEach(rows, id: \.kind) { row in
                 actionRow(row, position: position)
             }
@@ -151,13 +162,10 @@ struct StakeView: View {
 
     private func reviewCreate() async {
         inputError = nil
-        do {
-            let intent = try model.createIntent(fundingSOL: fundingText.trimmingCharacters(in: .whitespaces))
-            await flow.review(intent)
-        } catch let error as StakeIntentError {
-            inputError = error.message
-        } catch {
-            inputError = "Could not compose the creation: \(error)"
+        let funding = fundingText.trimmingCharacters(in: .whitespaces)
+        await flow.reviewPrepared {
+            let staged = try await model.createIntent(fundingSOL: funding)
+            return (staged.intent, staged.transientSigner)
         }
     }
 
@@ -182,18 +190,8 @@ struct StakeView: View {
         case .inactive: "inactive"
         case .activating: "activating"
         case .active: "active"
-        case .deactivating: "deactivating"
+        case .delegated: "Delegated · effective stake unverified"
+        case .deactivating: "Deactivation requested · check withdrawal availability"
         }
-    }
-
-    /// Formats integer lamports as an exact decimal SOL string.
-    private static func decimalSOL(_ lamports: UInt64) -> String {
-        let whole = lamports / 1_000_000_000
-        let fraction = lamports % 1_000_000_000
-        guard fraction > 0 else { return "\(whole)" }
-        var digits = String(fraction)
-        digits = String(repeating: "0", count: 9 - digits.count) + digits
-        while digits.hasSuffix("0") { digits.removeLast() }
-        return "\(whole).\(digits)"
     }
 }

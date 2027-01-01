@@ -89,6 +89,10 @@ private final class FlowFakeRPC: DevnetRPCSending, @unchecked Sendable {
         state.withLock { $0.genesisCalls }
     }
 
+    func validatorDetails(for vote: WalletAddress) async throws -> ValidatorDetails {
+        ValidatorDetails(identity: vote, name: "Example", commission: 5, lastVoteSlot: 123)
+    }
+
     func genesisHash() async throws -> String {
         state.withLock { slot in
             slot.genesisCalls += 1
@@ -135,7 +139,7 @@ private final class InMemoryPendingTransactionStore: PendingTransactionStore, @u
         try state.withLock { slot in
             guard !slot.failWrites else { throw FlowJournalTestError.simulatedWriteFailure }
             slot.saveCount += 1
-            slot.records.removeAll { $0.intent == record.intent }
+            slot.records.removeAll { $0.intent.submissionKey == record.intent.submissionKey }
             slot.records.append(record)
         }
     }
@@ -147,12 +151,6 @@ private final class InMemoryPendingTransactionStore: PendingTransactionStore, @u
     func remove(_ record: PendingTransactionRecord) throws {
         state.withLock { slot in
             slot.records.removeAll { $0 == record }
-        }
-    }
-
-    func record(for intent: TransactionIntent) throws -> PendingTransactionRecord? {
-        state.withLock { slot in
-            slot.records.first { $0.intent == intent }
         }
     }
 }
@@ -188,6 +186,80 @@ struct TransactionFlowModelTests {
         return (model, wallet, sender, store, rpc)
     }
 
+    @Test("A creation binds its transient signer to the reviewed account")
+    func creationBindsSigner() async throws {
+        let (model, wallet, sender, store, _) = makeModel()
+        let staged = try StakeInstructions.makeCreateIntent(
+            payer: WalletAddress(sourceAddress), fundingSOL: "2", rentReserve: 844_600
+        )
+        await model.reviewPrepared { (staged.intent, staged.transientSigner) }
+        let quote = try #require(model.draftQuote)
+        await model.approve(quote)
+        #expect(wallet.requestCount == 1)
+        #expect(sender.sendCount == 1)
+        #expect(try store.records().first?.intent.destination == staged.transientSigner.address)
+    }
+
+    @Test("Expiry during review requires a fresh quote before signing")
+    func expiryBeforeApproval() async throws {
+        let (model, wallet, sender, store, _) = makeModel()
+        let quote = try await review(makeIntent(), in: model)
+        sender.setHeight(quote.lastValidBlockHeight + 1)
+        await model.approve(quote)
+        #expect(model.draftQuote == nil)
+        #expect(model.errorMessage != nil)
+        #expect(wallet.requestCount == 0)
+        #expect(try store.records().isEmpty)
+        #expect(sender.sendCount == 0)
+    }
+
+    @Test("Polling confirms the original signature without another submission")
+    func pollingConfirmsOriginalSignature() async throws {
+        let (model, wallet, sender, store, _) = makeModel()
+        let quote = try await review(makeIntent(), in: model)
+        await model.approve(quote)
+        let signature = try #require(model.receipt?.signature)
+        sender.setStatus(.confirmed)
+        await model.poll()
+        #expect(model.receipt?.state == .confirmed)
+        #expect(model.closedReceipts.first?.signature == signature)
+        #expect(model.observedAt[signature.bytes] != nil)
+        #expect(model.closedReceipts.first?.explorerURL?.absoluteString ==
+            "https://explorer.solana.com/tx/\(Base58.encode(signature.bytes))?cluster=devnet")
+        #expect(model.pendingReceipts.isEmpty)
+        #expect(try store.records().isEmpty)
+        #expect(wallet.requestCount == 1)
+        #expect(sender.sendCount == 1)
+    }
+
+    @Test("Relaunch restores the original Explorer link")
+    func restoredLink() async throws {
+        let (model, wallet, sender, store, rpc) = makeModel()
+        let quote = try await review(makeIntent(), in: model)
+        await model.approve(quote)
+        let original = try #require(model.receipt)
+        let restored = TransactionFlowModel(
+            quoter: TransactionQuoter(rpc: rpc, wallet: wallet),
+            coordinator: TransactionCoordinator(sender: sender, wallet: wallet, store: store)
+        )
+        sender.setStatus(.confirmed)
+        await restored.poll()
+        #expect(restored.closedReceipts.first?.explorerURL == original.explorerURL)
+        #expect(restored.closedReceipts.first?.state == .confirmed)
+        #expect(sender.sendCount == 1)
+    }
+
+    @Test("Changing tabs invalidates the previous review")
+    func changingTabsInvalidatesReview() async throws {
+        let (model, wallet, sender, _, _) = makeModel()
+        let quote = try await review(makeIntent(), in: model)
+        model.selectTab(.compose)
+        await model.approve(quote)
+        #expect(model.draftQuote == nil)
+        #expect(wallet.requestCount == 0)
+        #expect(sender.sendCount == 0)
+    }
+
     @Test("Approving a quote surfaces the pending receipt")
     func approvingSurfacesThePendingReceipt() async throws {
         let (model, wallet, sender, store, _) = makeModel()
@@ -196,7 +268,7 @@ struct TransactionFlowModelTests {
         let quote = try await review(intent, in: model)
         await model.approve(quote)
 
-        #expect(model.receipt == Receipt(intent: intent, signature: Signature(bytes: Data(repeating: 0x5A, count: 64)), state: .pending))
+        #expect(model.receipt == Receipt(intent: intent, signature: Signature(bytes: Data(repeating: 0x5A, count: 64)), state: .pending, estimatedFee: defaultFeeLamports))
         #expect(model.errorMessage == nil)
         #expect(try store.records().count == 1)
         #expect(sender.sendCount == 1)
@@ -230,7 +302,7 @@ struct TransactionFlowModelTests {
 
         #expect(try store.records().isEmpty)
         let closed = model.closedReceipts
-        #expect(closed == [Receipt(intent: intent, signature: Signature(bytes: Data(repeating: 0x5A, count: 64)), state: .confirmed)])
+        #expect(closed == [Receipt(intent: intent, signature: Signature(bytes: Data(repeating: 0x5A, count: 64)), state: .confirmed, estimatedFee: defaultFeeLamports, completedAt: closed.first?.completedAt)])
         #expect(wallet.requestCount == 1)
     }
 
@@ -321,7 +393,7 @@ struct TransactionFlowModelTests {
 
         await model.approve(freshQuote)
         #expect(model.errorMessage == nil)
-        #expect(model.receipt == Receipt(intent: secondIntent, signature: Signature(bytes: Data(repeating: 0x5A, count: 64)), state: .pending))
+        #expect(model.receipt == Receipt(intent: secondIntent, signature: Signature(bytes: Data(repeating: 0x5A, count: 64)), state: .pending, estimatedFee: defaultFeeLamports))
         #expect(wallet.requestCount == 1)
     }
 

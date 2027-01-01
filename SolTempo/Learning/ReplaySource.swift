@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import WalletCore
 
 /// One replay step: the recorded chain view and its recorded timeline
 /// reading. Snapshots are pure data — playback never touches the network.
@@ -20,6 +21,11 @@ struct StakeSnapshot: Sendable, Equatable {
 /// The fixture timeline is the clock — recorded timestamps replay verbatim.
 struct ReplayScript: Sendable, Equatable, Codable {
     struct Event: Sendable, Equatable, Codable {
+        enum Outcome: String, Sendable, Codable {
+            case activating, failed, interrupted, withdrawn
+        }
+
+        let outcome: Outcome?
         let epoch: UInt64
         let recordedAt: Date
         let positions: [StakePosition]
@@ -71,6 +77,7 @@ final class ReplayModel {
     private var source: ReplaySource?
     private let makeSource: () -> ReplaySource
     private let recordedRecords: [PendingTransactionRecord]
+    private var scenarioSteps: [(PendingTransactionRecord, SolReceipt.Status?)] = []
 
     /// Builds a replay session over a fresh-source factory and the recorded
     /// operations of the scenario.
@@ -94,7 +101,12 @@ final class ReplayModel {
         let step = playing.advance()
         self.source = playing
         snapshot = step
-        receipts = recordedRecords.map { SolReceipt(record: $0, observation: step, source: .replay) }
+        if scenarioSteps.isEmpty {
+            receipts = recordedRecords.map { SolReceipt(record: $0, observation: step, source: .replay) }
+        } else {
+            let (record, outcome) = scenarioSteps[min(playing.index, scenarioSteps.count) - 1]
+            receipts = [SolReceipt(record: record, observation: step, source: .replay, outcome: outcome)]
+        }
     }
 
     /// Leaves replay mode: every fixture state drops; the live journal and
@@ -103,5 +115,45 @@ final class ReplayModel {
         source = nil
         snapshot = nil
         receipts = []
+    }
+}
+
+extension ReplayModel {
+    static func scenario(url: URL) throws -> ReplayModel {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let script = try decoder.decode(ReplayScript.self, from: Data(contentsOf: url))
+        guard let position = script.events.first?.positions.first, let delegation = position.delegation else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        func record(_ action: TransactionIntent.Action, id: UInt8) -> PendingTransactionRecord {
+            let withdrawal = action == .withdrawStake
+            let intent = TransactionIntent(
+                action: action, amountLamports: withdrawal ? position.balanceLamports : delegation.stakeLamports,
+                source: position.staker, destination: withdrawal ? position.staker : position.address,
+                stakeAccount: withdrawal ? position.address : nil,
+                voteAccount: action == .delegateStake ? delegation.voter : nil
+            )
+            return PendingTransactionRecord(
+                intent: intent, signature: Signature(bytes: Data(repeating: id, count: 64)),
+                recentBlockhash: "52Y2w7NXvFk4zUsVGXaq3ai8xBVNV8FX7aME2Vpz2tH",
+                lastValidBlockHeight: 1_000, cluster: "devnet", feeLamports: 5_000
+            )
+        }
+        let model = ReplayModel(makeSource: { ReplaySource(script: script) }, recordedRecords: [])
+        model.scenarioSteps = script.events.map { event in
+            switch event.outcome {
+            case .activating: return (record(.delegateStake, id: 1), nil)
+            case .failed: return (record(.withdrawStake, id: 3), .failed)
+            case .interrupted: return (record(.withdrawStake, id: 4), .interrupted)
+            case .withdrawn: return (record(.withdrawStake, id: 4), nil)
+            case nil: return (record(.deactivateStake, id: 2), nil)
+            }
+        }
+        return model
+    }
+
+    var isFinished: Bool {
+        source?.isFinished ?? true
     }
 }

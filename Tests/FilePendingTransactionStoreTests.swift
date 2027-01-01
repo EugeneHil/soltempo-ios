@@ -112,3 +112,45 @@ struct FilePendingTransactionStoreTests {
         #expect(try store.records() == [first, second])
     }
 }
+
+extension FilePendingTransactionStoreTests {
+    @Test("Completed receipts survive relaunch and follow the selected wallet")
+    func completedHistory() throws {
+        let (store, directory) = try makeStore()
+        let record = try makeRecord()
+        try store.save(record)
+        let receipt = Receipt(intent: record.intent, signature: record.signature, state: .confirmed,
+                              estimatedFee: 5_000, actualFee: 5_100)
+        try store.complete(record, receipt: receipt)
+        let reopened = FilePendingTransactionStore(directory: directory)
+        #expect(try reopened.records().isEmpty)
+        let history = try reopened.history()
+        #expect(history.forWallet(record.intent.source) == [receipt])
+        #expect(history.forWallet(record.intent.destination).isEmpty)
+        #expect(history.forWallet(record.intent.source).first?.actualFee == 5_100)
+
+        let second = try makeRecord(action: .deactivateStake, signatureBytes: [0x03])
+        try reopened.save(second)
+        let next = Receipt(intent: second.intent, signature: second.signature, state: .failed("Rejected"))
+        try reopened.complete(second, receipt: next)
+        #expect(try store.history() == [receipt, next])
+    }
+}
+
+extension FilePendingTransactionStoreTests {
+    @Test("A previous journal and interrupted completion preserve the original signature")
+    func interruptedCompletion() throws {
+        let (store, directory) = try makeStore()
+        let record = try makeRecord()
+        try JSONEncoder().encode([record]).write(to: store.journalURL)
+        let receipt = Receipt(intent: record.intent, signature: record.signature, state: .confirmed)
+        let history = directory.appendingPathComponent("completed-receipts.json")
+        try FileManager.default.createDirectory(at: history, withIntermediateDirectories: false)
+        #expect(throws: (any Error).self) { try store.complete(record, receipt: receipt) }
+        #expect(try store.records() == [record])
+        try FileManager.default.removeItem(at: history)
+        try store.complete(record, receipt: receipt)
+        try store.complete(record, receipt: receipt)
+        #expect(try store.history() == [receipt])
+    }
+}

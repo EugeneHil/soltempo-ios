@@ -66,11 +66,12 @@ struct QuoteView: View {
                         .foregroundStyle(DesignTokens.errorColor)
                 }
 
-                if let draft = flow.draftQuote {
+                if flow.tab == .compose, let draft = flow.draftQuote {
                     ApprovalView(
                         quote: draft,
                         receipt: flow.receipt,
                         errorMessage: flow.errorMessage,
+                        observedAt: flow.receipt.flatMap { flow.observedAt[$0.signature.bytes] },
                         onApprove: { Task { await flow.approve(draft) } }
                     )
                 } else if let error = flow.errorMessage {

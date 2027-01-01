@@ -48,6 +48,8 @@ private final class CountingWallet: WalletSigning, @unchecked Sendable {
 private final class FakeSender: TransactionSending, @unchecked Sendable {
     private struct State {
         var sendCount = 0
+        var statusCount = 0
+        var executionFee: UInt64?
         var sendError: Error?
         var status: SignatureStatus = .notFound
         var statusError: Error?
@@ -56,6 +58,14 @@ private final class FakeSender: TransactionSending, @unchecked Sendable {
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
+
+    func setExecutionFee(_ value: UInt64) {
+        state.withLock { $0.executionFee = value }
+    }
+
+    func executionFee(for signature: Signature) async throws -> UInt64? {
+        state.withLock { $0.executionFee }
+    }
 
     func makeSendThrow(_ error: Error) {
         state.withLock { $0.sendError = error }
@@ -88,8 +98,11 @@ private final class FakeSender: TransactionSending, @unchecked Sendable {
         }
     }
 
+    var statusCount: Int { state.withLock { $0.statusCount } }
+
     func status(of signature: Signature) async throws -> SignatureStatus {
         try state.withLock { slot in
+            slot.statusCount += 1
             if let error = slot.statusError { throw error }
             return slot.status
         }
@@ -130,7 +143,7 @@ private final class InMemoryPendingTransactionStore: PendingTransactionStore, @u
         try state.withLock { slot in
             guard !slot.failWrites else { throw JournalTestError.simulatedWriteFailure }
             slot.saveCount += 1
-            slot.records.removeAll { $0.intent == record.intent }
+            slot.records.removeAll { $0.intent.submissionKey == record.intent.submissionKey }
             slot.records.append(record)
         }
     }
@@ -142,12 +155,6 @@ private final class InMemoryPendingTransactionStore: PendingTransactionStore, @u
     func remove(_ record: PendingTransactionRecord) throws {
         state.withLock { slot in
             slot.records.removeAll { $0 == record }
-        }
-    }
-
-    func record(for intent: TransactionIntent) throws -> PendingTransactionRecord? {
-        state.withLock { slot in
-            slot.records.first { $0.intent == intent }
         }
     }
 }
@@ -168,13 +175,17 @@ struct TransactionCoordinatorTests {
         )
     }
 
-    private func makeQuote(intent: TransactionIntent, blockhash: String = defaultBlockhash) -> TransactionQuote {
+    private func makeQuote(
+        intent: TransactionIntent,
+        blockhash: String = defaultBlockhash,
+        lastValidHeight: UInt64 = defaultLastValidBlockHeight
+    ) -> TransactionQuote {
         TransactionQuote(
             intent: intent,
             feeLamports: defaultFeeLamports,
             balanceLamports: defaultBalanceLamports,
             recentBlockhash: blockhash,
-            lastValidBlockHeight: defaultLastValidBlockHeight,
+            lastValidBlockHeight: lastValidHeight,
             messageData: (try? StakeMessageAssembler.assemble(intent: intent, recentBlockhash: blockhash)) ?? Data()
         )
     }
@@ -187,14 +198,131 @@ struct TransactionCoordinatorTests {
         return (coordinator, wallet, sender, store)
     }
 
-    @Test("A double tap reserves one intent and signs exactly once")
+    @Test("A pre-reserve journal blocks duplicate delegation after relaunch")
+    func legacyDelegationJournal() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = FilePendingTransactionStore(directory: directory)
+        let signature = Signature(bytes: Data(repeating: 0x31, count: 64))
+        let legacy = """
+        [{
+          "intent": {
+            "action": "Delegate stake", "amountLamports": 2000000000,
+            "source": "\(sourceAddress)", "destination": "\(destinationAddress)",
+            "voteAccount": "\(destinationAddress)"
+          },
+          "signature": {"bytes": "\(signature.bytes.base64EncodedString())"},
+          "recentBlockhash": "\(defaultBlockhash)", "lastValidBlockHeight": 1000,
+          "cluster": "devnet", "feeLamports": 5000
+        }]
+        """
+        try Data(legacy.utf8).write(to: store.journalURL)
+        let original = try #require(store.records().first)
+        #expect(original.intent.rentReserveLamports == nil)
+        let otherVote = TransactionIntent(
+            action: .delegateStake, amountLamports: original.intent.amountLamports,
+            source: original.intent.source, destination: original.intent.destination,
+            voteAccount: StakeFixture.voter, rentReserveLamports: 844_600
+        )
+        #expect(try store.record(for: otherVote) == nil)
+        let wallet = CountingWallet()
+        let sender = FakeSender()
+        let coordinator = TransactionCoordinator(sender: sender, wallet: wallet, store: store)
+        let reviewed = TransactionIntent(
+            action: .delegateStake, amountLamports: 2_000_000_000,
+            source: WalletAddress(sourceAddress), destination: WalletAddress(destinationAddress),
+            voteAccount: WalletAddress(destinationAddress), rentReserveLamports: 844_600
+        )
+        await #expect(throws: ApprovalError.blockedByUnresolvedIntent) {
+            try await coordinator.approve(makeQuote(intent: reviewed))
+        }
+        let opened = try await coordinator.receipt(for: reviewed)
+        #expect(opened?.signature == signature)
+        #expect(opened?.intent == original.intent)
+        #expect(opened?.estimatedFee == 5_000)
+        #expect(try store.records() == [original])
+        sender.setHeight(defaultLastValidBlockHeight + 1)
+        sender.setCoverage(.unavailable)
+        await coordinator.reconcile()
+        let unresolved = try await coordinator.receipt(for: reviewed)
+        #expect(unresolved?.state == .unresolvedHistory)
+        #expect(unresolved?.signature == signature)
+        #expect(wallet.requestCount == 0)
+        #expect(sender.sendCount == 0)
+    }
+
+    @Test("Observed stake changes cannot bypass a pending operation")
+    func changedObservedStake() async throws {
+        for action in [TransactionIntent.Action.delegateStake, .deactivateStake] {
+            let (coordinator, wallet, sender, store) = makeStack()
+            let initial = try makeIntent(action: action)
+            let first = try await coordinator.approve(makeQuote(intent: initial))
+            let revised = TransactionIntent(
+                action: action, amountLamports: initial.amountLamports + 1_000_000,
+                source: initial.source, destination: initial.destination,
+                voteAccount: initial.voteAccount,
+                rentReserveLamports: action == .delegateStake ? 844_600 : nil
+            )
+            let quote = makeQuote(intent: revised)
+            #expect(quote.messageData == makeQuote(intent: initial).messageData)
+            await #expect(throws: ApprovalError.blockedByUnresolvedIntent) {
+                try await coordinator.approve(quote)
+            }
+            let opened = try await coordinator.receipt(for: revised)
+            #expect(opened == first)
+            #expect(try store.records().count == 1)
+            #expect(wallet.requestCount == 1)
+            #expect(sender.sendCount == 1)
+        }
+    }
+
+    @Test("Funding and withdrawal amounts distinguish different instructions")
+    func explicitAmountsRemainDistinct() {
+        for action in [TransactionIntent.Action.createStake, .withdrawStake] {
+            let owner = WalletAddress(sourceAddress)
+            let target = WalletAddress(destinationAddress)
+            let first = TransactionIntent(
+                action: action, amountLamports: 2_000_000_000, source: owner,
+                destination: action == .withdrawStake ? owner : target,
+                stakeAccount: action == .withdrawStake ? target : nil
+            )
+            let second = TransactionIntent(
+                action: action, amountLamports: 3_000_000_000, source: owner,
+                destination: first.destination, stakeAccount: first.stakeAccount
+            )
+            #expect(first.submissionKey != second.submissionKey)
+            #expect(makeQuote(intent: first).messageData != makeQuote(intent: second).messageData)
+        }
+    }
+
+    @Test("An invalidated review stops approval before signing")
+    func invalidatedApproval() async throws {
+        let (coordinator, wallet, sender, store) = makeStack()
+        let quote = makeQuote(intent: try makeIntent())
+        await #expect(throws: ApprovalError.reviewChanged) {
+            try await coordinator.approve(quote) { false }
+        }
+        #expect(wallet.requestCount == 0)
+        #expect(store.saveCount == 0)
+        #expect(sender.sendCount == 0)
+    }
+
+    @Test("Concurrent approvals with different reserve metadata sign exactly once")
     func doubleTapSignsExactlyOnce() async throws {
         let (coordinator, wallet, sender, store) = makeStack()
         let intent = try makeIntent()
         let quote = makeQuote(intent: intent)
 
+        let updated = TransactionIntent(
+            action: intent.action, amountLamports: intent.amountLamports,
+            source: intent.source, destination: intent.destination,
+            voteAccount: intent.voteAccount, rentReserveLamports: 844_600
+        )
+        let updatedQuote = makeQuote(intent: updated)
+        #expect(quote != updatedQuote)
         let firstTask = Task<Receipt, Error> { try await coordinator.approve(quote) }
-        let secondTask = Task<Receipt, Error> { try await coordinator.approve(quote) }
+        let secondTask = Task<Receipt, Error> { try await coordinator.approve(updatedQuote) }
         let outcomes = [await firstTask.result, await secondTask.result]
 
         let receipts = outcomes.compactMap { try? $0.get() }
@@ -241,7 +369,7 @@ struct TransactionCoordinatorTests {
 
         #expect(try store.records().isEmpty)
         let closed = await relaunched.closedReceipts()
-        #expect(closed == [Receipt(intent: intent, signature: receipt.signature, state: .confirmed)])
+        #expect(closed == [Receipt(intent: intent, signature: receipt.signature, state: .confirmed, estimatedFee: defaultFeeLamports, completedAt: closed.first?.completedAt)])
         #expect(wallet.requestCount == 1)
         #expect(sender.sendCount == 1)
     }
@@ -253,12 +381,12 @@ struct TransactionCoordinatorTests {
         let receipt = try await coordinator.approve(makeQuote(intent: intent))
 
         sender.setStatus(.notFound)
-        sender.setHeight(defaultLastValidBlockHeight - 1)
+        sender.setHeight(defaultLastValidBlockHeight)
         await coordinator.reconcile()
 
         #expect(try store.records().count == 1)
         let opened = try await coordinator.receipt(for: intent)
-        #expect(opened == Receipt(intent: intent, signature: receipt.signature, state: .pending))
+        #expect(opened == Receipt(intent: intent, signature: receipt.signature, state: .pending, estimatedFee: defaultFeeLamports))
         #expect(wallet.requestCount == 1)
     }
 
@@ -270,14 +398,14 @@ struct TransactionCoordinatorTests {
 
         sender.setStatus(.notFound)
         sender.setCoverage(.unavailable)
-        sender.setHeight(defaultLastValidBlockHeight)
+        sender.setHeight(defaultLastValidBlockHeight + 1)
         await coordinator.reconcile()
 
         await #expect(throws: ApprovalError.blockedByUnresolvedIntent) {
             try await coordinator.approve(makeQuote(intent: intent, blockhash: "Cs8KY3PiWrCMAytMsBRQo8EdGbticVtdvufLnb2UhXh"))
         }
         let opened = try await coordinator.receipt(for: intent)
-        #expect(opened == Receipt(intent: intent, signature: original.signature, state: .unresolvedHistory))
+        #expect(opened == Receipt(intent: intent, signature: original.signature, state: .unresolvedHistory, estimatedFee: defaultFeeLamports))
         #expect(try store.records().count == 1)
         #expect(wallet.requestCount == 1)
         #expect(sender.sendCount == 1)
@@ -291,7 +419,7 @@ struct TransactionCoordinatorTests {
 
         sender.setStatus(.notFound)
         sender.setCoverage(.unavailable)
-        sender.setHeight(defaultLastValidBlockHeight)
+        sender.setHeight(defaultLastValidBlockHeight + 1)
         await coordinator.reconcile()
         #expect(try store.records().count == 1)
 
@@ -300,7 +428,7 @@ struct TransactionCoordinatorTests {
 
         #expect(try store.records().isEmpty)
         let closed = await coordinator.closedReceipts()
-        #expect(closed == [Receipt(intent: intent, signature: original.signature, state: .confirmed)])
+        #expect(closed == [Receipt(intent: intent, signature: original.signature, state: .confirmed, estimatedFee: defaultFeeLamports, completedAt: closed.first?.completedAt)])
         #expect(wallet.requestCount == 1)
         #expect(sender.sendCount == 1)
     }
@@ -313,7 +441,7 @@ struct TransactionCoordinatorTests {
 
         sender.setStatus(.notFound)
         sender.setCoverage(.covered)
-        sender.setHeight(defaultLastValidBlockHeight)
+        sender.setHeight(defaultLastValidBlockHeight + 1)
         await coordinator.reconcile()
 
         #expect(try store.records().isEmpty)
@@ -321,7 +449,12 @@ struct TransactionCoordinatorTests {
         #expect(closed.map(\.state) == [.expiredVerifiedNonInclusion])
 
         wallet.rotateSignature()
-        let second = try await coordinator.approve(makeQuote(intent: intent, blockhash: "Cs8KY3PiWrCMAytMsBRQo8EdGbticVtdvufLnb2UhXh"))
+        let fresh = makeQuote(
+            intent: intent,
+            blockhash: "Cs8KY3PiWrCMAytMsBRQo8EdGbticVtdvufLnb2UhXh",
+            lastValidHeight: defaultLastValidBlockHeight + 100
+        )
+        let second = try await coordinator.approve(fresh)
         #expect(second.state == .pending)
         #expect(try store.records().count == 1)
         #expect(wallet.requestCount == 2)
@@ -375,8 +508,9 @@ struct TransactionCoordinatorTests {
         let (coordinator, wallet, sender, store) = makeStack()
         let firstIntent = try makeIntent()
         let secondIntent = try makeIntent(action: .deactivateStake)
-        _ = try await coordinator.approve(makeQuote(intent: firstIntent))
-        _ = try await coordinator.approve(makeQuote(intent: secondIntent))
+        let first = try await coordinator.approve(makeQuote(intent: firstIntent))
+        wallet.rotateSignature()
+        let second = try await coordinator.approve(makeQuote(intent: secondIntent))
         #expect(try store.records().count == 2)
 
         sender.setStatus(.confirmed)
@@ -384,8 +518,99 @@ struct TransactionCoordinatorTests {
 
         #expect(try store.records().isEmpty)
         let closed = await coordinator.closedReceipts()
-        #expect(closed.count == 2)
+        #expect(closed.map(\.signature) == [first.signature, second.signature])
         #expect(closed.allSatisfy { $0.state == .confirmed })
         #expect(wallet.requestCount == 2)
+    }
+}
+
+extension TransactionCoordinatorTests {
+    @Test("Relaunch finishes an interrupted archive write without contacting the network")
+    func interruptedArchiveRecovery() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = FilePendingTransactionStore(directory: directory)
+        let intent = try makeIntent()
+        let signature = Signature(bytes: Data(repeating: 0x31, count: 64))
+        let pending = PendingTransactionRecord(
+            intent: intent, signature: signature, recentBlockhash: defaultBlockhash,
+            lastValidBlockHeight: defaultLastValidBlockHeight, cluster: "devnet", feeLamports: 5_000
+        )
+        let completed = Receipt(
+            intent: intent, signature: signature, state: .confirmed, estimatedFee: 5_000,
+            actualFee: 5_100, completedAt: Date(timeIntervalSince1970: 1_800_000_000)
+        )
+        try store.save(pending)
+        let history = directory.appendingPathComponent("completed-receipts.json")
+        try JSONEncoder().encode([completed]).write(to: history, options: .atomic)
+        let wallet = CountingWallet()
+        let sender = FakeSender()
+        sender.makeStatusThrow(SendTransportError())
+        let restored = TransactionCoordinator(sender: sender, wallet: wallet, store: store)
+        await restored.reconcile()
+        await restored.reconcile()
+        let receipts = await restored.closedReceipts()
+        #expect(receipts == [completed])
+        #expect(try store.records().isEmpty)
+        #expect(try store.history() == [completed])
+        #expect(sender.statusCount == 0)
+        #expect(sender.sendCount == 0)
+        #expect(wallet.requestCount == 0)
+    }
+
+    @Test("The coordinator restores the actual charge and original signature after relaunch")
+    func restoredHistory() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let sender = FakeSender()
+        let wallet = CountingWallet()
+        let coordinator = TransactionCoordinator(
+            sender: sender, wallet: wallet, store: FilePendingTransactionStore(directory: directory)
+        )
+        let intent = try makeIntent()
+        let pending = try await coordinator.approve(makeQuote(intent: intent))
+        sender.setStatus(.confirmed)
+        sender.setExecutionFee(5_100)
+        await coordinator.reconcile()
+        let restored = TransactionCoordinator(
+            sender: sender, wallet: wallet, store: FilePendingTransactionStore(directory: directory)
+        )
+        await restored.reconcile()
+        let history = await restored.closedReceipts()
+        #expect(history.count == 1)
+        #expect(history.first?.signature == pending.signature)
+        #expect(history.first?.estimatedFee == defaultFeeLamports)
+        #expect(history.first?.actualFee == 5_100)
+        #expect(history.first?.completedAt != nil)
+        #expect(sender.sendCount == 1)
+        #expect(wallet.requestCount == 1)
+    }
+}
+
+extension TransactionCoordinatorTests {
+    @Test("A failed history write keeps polling eligible until the same receipt is saved")
+    func retryHistoryWrite() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = FilePendingTransactionStore(directory: directory)
+        let sender = FakeSender()
+        let wallet = CountingWallet()
+        let coordinator = TransactionCoordinator(sender: sender, wallet: wallet, store: store)
+        let original = try await coordinator.approve(makeQuote(intent: makeIntent()))
+        let history = directory.appendingPathComponent("completed-receipts.json")
+        try FileManager.default.createDirectory(at: history, withIntermediateDirectories: false)
+        sender.setStatus(.confirmed)
+        await coordinator.reconcile()
+        let pending = try await coordinator.pendingReceipts()
+        #expect(pending == [original])
+        #expect(await coordinator.closedReceipts().isEmpty)
+
+        try FileManager.default.removeItem(at: history)
+        await coordinator.reconcile()
+        let completed = await coordinator.closedReceipts()
+        #expect(completed.count == 1)
+        #expect(completed.first?.signature == original.signature)
+        #expect(completed.first?.state == .confirmed)
+        #expect(sender.sendCount == 1)
+        #expect(wallet.requestCount == 1)
     }
 }

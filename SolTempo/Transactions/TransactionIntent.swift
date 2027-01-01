@@ -30,6 +30,8 @@ struct TransactionIntent: Sendable, Equatable, Hashable, Codable {
     let stakeAccount: WalletAddress?
     /// The vote account receiving the delegation.
     let voteAccount: WalletAddress?
+    /// Network reserve observed when preparing a creation or delegation.
+    let rentReserveLamports: UInt64?
 
     /// Builds the intent from an exact lamport amount.
     init(
@@ -38,7 +40,8 @@ struct TransactionIntent: Sendable, Equatable, Hashable, Codable {
         source: WalletAddress,
         destination: WalletAddress,
         stakeAccount: WalletAddress? = nil,
-        voteAccount: WalletAddress? = nil
+        voteAccount: WalletAddress? = nil,
+        rentReserveLamports: UInt64? = nil
     ) {
         self.action = action
         self.amountLamports = amountLamports
@@ -46,6 +49,7 @@ struct TransactionIntent: Sendable, Equatable, Hashable, Codable {
         self.destination = destination
         self.stakeAccount = stakeAccount
         self.voteAccount = voteAccount
+        self.rentReserveLamports = rentReserveLamports
     }
 
     /// Builds the intent, parsing the decimal SOL amount exactly.
@@ -60,6 +64,20 @@ struct TransactionIntent: Sendable, Equatable, Hashable, Codable {
         self.init(
             action: action,
             amountLamports: try lamports(fromSOL: amountSOL),
+            source: source,
+            destination: destination,
+            stakeAccount: stakeAccount,
+            voteAccount: voteAccount
+        )
+    }
+
+    /// Only creation and withdrawal encode a lamport amount in the instruction.
+    /// The rent reserve and observed stake are review metadata across journal versions.
+    var submissionKey: TransactionIntent {
+        let encodesAmount = action == .createStake || action == .withdrawStake
+        return TransactionIntent(
+            action: action,
+            amountLamports: encodesAmount ? amountLamports : 0,
             source: source,
             destination: destination,
             stakeAccount: stakeAccount,
@@ -121,4 +139,15 @@ func lamports(fromSOL value: String) throws -> UInt64 {
         throw SOLAmountError.overflow(value)
     }
     return total.partialValue
+}
+
+/// Formats integer lamports as an exact decimal SOL string.
+func decimalSOL(_ lamports: UInt64) -> String {
+    let whole = lamports / 1_000_000_000
+    let fraction = lamports % 1_000_000_000
+    guard fraction > 0 else { return "\(whole)" }
+    var digits = String(fraction)
+    digits = String(repeating: "0", count: 9 - digits.count) + digits
+    while digits.hasSuffix("0") { digits.removeLast() }
+    return "\(whole).\(digits)"
 }

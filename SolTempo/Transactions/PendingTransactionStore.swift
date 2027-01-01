@@ -45,6 +45,20 @@ protocol PendingTransactionStore: Sendable {
     func records() throws -> [PendingTransactionRecord]
     /// Removes a record whose outcome was decided.
     func remove(_ record: PendingTransactionRecord) throws
-    /// The journaled record for an equivalent intent, if any.
-    func record(for intent: TransactionIntent) throws -> PendingTransactionRecord?
+    func complete(_ record: PendingTransactionRecord, receipt: Receipt) throws
+    func history() throws -> [Receipt]
+}
+
+extension PendingTransactionStore {
+    /// Match the operation across journal versions and retain the original review details.
+    func record(for intent: TransactionIntent) throws -> PendingTransactionRecord? {
+        let key = intent.submissionKey
+        return try records().first { $0.intent.submissionKey == key }
+    }
+
+    func complete(_ record: PendingTransactionRecord, receipt: Receipt) throws {
+        try remove(record)
+    }
+
+    func history() throws -> [Receipt] { [] }
 }

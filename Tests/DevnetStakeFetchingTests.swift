@@ -16,6 +16,44 @@ struct DevnetStakeFetchingTests {
         MockURLProtocol.reset()
     }
 
+    @Test("Minimum delegation reads the confirmed value and rejects invalid amounts")
+    func minimumDelegation() async throws {
+        let rpc = try makeMockedRPC()
+        MockURLProtocol.setHandler { _, body in
+            let data = try #require(body)
+            let payload = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            #expect(payload["method"] as? String == "getStakeMinimumDelegation")
+            let params = try #require(payload["params"] as? [[String: String]])
+            #expect(params.first?["commitment"] == "confirmed")
+            return (200, Data(#"{"jsonrpc":"2.0","result":{"value":123456789},"id":1}"#.utf8))
+        }
+        let minimum = try await rpc.currentMinimumDelegation()
+        #expect(minimum == 123_456_789)
+        MockURLProtocol.setHandler { _, _ in
+            (200, Data(#"{"jsonrpc":"2.0","result":{"value":-1},"id":1}"#.utf8))
+        }
+        await #expect(throws: DevnetRPCError.self) {
+            try await rpc.currentMinimumDelegation()
+        }
+    }
+
+    @Test("Timestamp lockups use the block time of the confirmed slot")
+    func confirmedTime() async throws {
+        let rpc = try makeMockedRPC()
+        MockURLProtocol.setHandler { _, body in
+            let data = try #require(body)
+            let payload = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            if payload["method"] as? String == "getEpochInfo" {
+                return (200, Data(#"{"jsonrpc":"2.0","result":{"absoluteSlot":123},"id":1}"#.utf8))
+            }
+            #expect(payload["method"] as? String == "getBlockTime")
+            #expect(payload["params"] as? [Int] == [123])
+            return (200, Data(#"{"jsonrpc":"2.0","result":1800000000,"id":1}"#.utf8))
+        }
+        let timestamp = try await rpc.currentUnixTime()
+        #expect(timestamp == 1_800_000_000)
+    }
+
     @Test("currentEpoch reads the epoch from getEpochInfo")
     func currentEpochReadsEpochInfo() async throws {
         let rpc = try makeMockedRPC()

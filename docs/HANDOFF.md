@@ -1,5 +1,29 @@
 # SolTempo handoff
 
+## Legacy journal compatibility
+
+[PR #20](https://github.com/EugeneHil/soltempo-ios/pull/20) includes a regression test using the original JSON format without a rent reserve. [The failing run](https://github.com/EugeneHil/soltempo-ios/actions/runs/53171966861) on `aa151d1` reproduced a second signature and send. The submission key excludes rent metadata and observed stake for delegation and deactivation. Creation and withdrawal retain their encoded amounts. Journal lookup and concurrent reservations use this key. The original intent, signature, fee and observed state remain attached to the receipt. The review still compares the full quote. The replay now records activation in epoch 6, active stake in epoch 7 and withdrawal in epoch 8. Lockups gate withdrawal while preserving stake authority actions. Reconciliation restores matching terminal receipts from disk after an interruption between archive and journal writes. Device checks and the comprehension study remain open.
+
+## P2 — Receipt history and offline replay
+
+[PR #20](https://github.com/EugeneHil/soltempo-ios/pull/20) includes the P2 changes on `a93d2bd`. [Simulator CI](https://github.com/EugeneHil/soltempo-ios/actions/runs/53160998994) passed 144 tests with 89.79% weighted coverage. [Recovery compatibility](https://github.com/EugeneHil/soltempo-ios/actions/runs/53160998971) passed. On Windows, `git diff --check` and `node scripts/verify-recovery-vector.mjs` passed.
+
+The app persists completed receipts before removing pending entries. A retry deduplicates by signature. The Stake screen filters by the active wallet. The reviewed fee is an estimate. The actual fee comes from confirmed transaction metadata when available.
+
+Open Wallet and select Offline replay. The app cancels live polling and plays seven recorded observations, including an early withdrawal failure, interruption and withdrawal confirmation. Exit replay to return to live mode. Next, run the [release checklist](e2e-checklist.md) with a funded disposable wallet on Devnet, verify the offline scenario and accessibility on a device, then conduct the [comprehension study](research/interview-guide.md). The RPC faucet returned HTTP 410 during the last funding attempt.
+
+## Demo readiness
+
+[PR #20](https://github.com/EugeneHil/soltempo-ios/pull/20) on `fix/ST-8-demo-readiness` contains the P0 changes. See the [priority plan](superpowers/plans/2027-01-01-demo-readiness.md) for CI evidence. The first run failed because the replacement quote reused an expired height. The corrected fixture and added tests passed on `f640c73` with 129 Swift tests and 88.94% coverage. The remaining P0 step is the owner-run Devnet walkthrough in [the release checklist](e2e-checklist.md). Record the original signature and check the Explorer link after relaunch.
+
+## Network parameters
+
+The [latest P0 simulator run](https://github.com/EugeneHil/soltempo-ios/actions/runs/53127263076) on `3218ffc` passed 129 Swift tests with 88.94% weighted coverage. On 2027-01-01, confirmed Devnet returned 844,600 lamports for the 200-byte reserve and 1,000,000,000 lamports for minimum delegation at slot 539446532. A disposable in-memory wallet could not obtain test SOL because the RPC faucet returned HTTP 410. No transaction was submitted. Unsigned simulations at slots 539446903–539446904 drained the cooled account below, rejected the active account with InsufficientFunds and rejected both locked accounts with custom error 1.
+
+P1 reads rent and minimum delegation during intent preparation. The creation signer stays local to the same review revision as the network response. [CI](https://github.com/EugeneHil/soltempo-ios/actions/runs/53128701085) on `5d6716f` passed 131 Swift tests with 89.07% coverage. [The follow-up](https://github.com/EugeneHil/soltempo-ios/actions/runs/53129381966) on `25d80d0` passed 138 Swift tests with 89.21% coverage. It adds conservative live activation labels, confirmed block time for lockups, a three-word backup check, balance states and validator details. The live validator lookup matched the published name blueshift, commission 100% and last vote slot 539448767. A validator without a published name still displays its identity and vote account.
+
+The remaining device checks are the live Devnet walkthrough and VoiceOver and Dynamic Type. The RPC faucet is unavailable. Use an owner-prepared, funded disposable wallet for the live walkthrough.
+
 ## Release review checkpoint
 
 Review of `develop` at `43b033f` against `main` at `fae3602` found release blockers. The corrective branch is `fix/ST-8-release-review`. It includes the legacy transaction envelopes for simulation and submission, the writable fee payer and wallet funding check, corrected stake account bytes and withdrawer filter, conservative post-expiry reconciliation, journal corruption handling, restored pending receipts, validator vote input, and the unrounded coverage threshold.

@@ -11,8 +11,19 @@ enum StakeProgram {
 
 extension DevnetRPC: StakeAccountFetching {
     func currentEpoch() async throws -> UInt64 {
-        let result = try await callRPC(method: "getEpochInfo", params: [])
+        let result = try await callRPC(method: "getEpochInfo", params: [["commitment": "confirmed"]])
         return try scalarValue(from: result, field: "epoch", method: "getEpochInfo")
+    }
+
+    func currentUnixTime() async throws -> Int64 {
+        let epochInfo = try await callRPC(method: "getEpochInfo", params: [["commitment": "confirmed"]])
+        let slot = try scalarValue(from: epochInfo, field: "absoluteSlot", method: "getEpochInfo")
+        let time = try await callRPC(method: "getBlockTime", params: [slot])
+        let seconds = try scalarValue(from: time, field: nil, method: "getBlockTime")
+        guard let timestamp = Int64(exactly: seconds) else {
+            throw DevnetRPCError.malformedResponse("getBlockTime returned an invalid timestamp")
+        }
+        return timestamp
     }
 
     func currentStakeRentExemptReserve() async throws -> UInt64 {
@@ -22,6 +33,12 @@ extension DevnetRPC: StakeAccountFetching {
             ["commitment": "confirmed"],
         ])
         return try scalarValue(from: result, field: nil, method: method)
+    }
+
+    func currentMinimumDelegation() async throws -> UInt64 {
+        let method = "getStakeMinimumDelegation"
+        let result = try await callRPC(method: method, params: [["commitment": "confirmed"]])
+        return try scalarValue(from: result, field: "value", method: method)
     }
 
     func stakeAccounts(for authority: WalletAddress) async throws -> [RawStakeAccount] {
@@ -39,6 +56,7 @@ extension DevnetRPC: StakeAccountFetching {
                 StakeProgram.programId,
                 [
                     "encoding": "base64",
+                    "commitment": "confirmed",
                     "filters": [
                         ["memcmp": ["offset": offset, "bytes": authority.value]],
                     ],

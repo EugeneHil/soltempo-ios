@@ -49,6 +49,8 @@ private struct LockableStore: SigningKeyStore {
         state.withLock { $0.locked }
     }
 
+    func lock() { state.withLock { $0.locked = true } }
+
     func unlock() {
         state.withLock { $0.locked = false }
     }
@@ -113,6 +115,20 @@ struct RecoveryViewModelTests {
         if case .backup(let challenge) = phase { return challenge }
         if case .confirm(let challenge) = phase { return challenge }
         return nil
+    }
+
+    @Test("A zero balance is distinct from a network failure")
+    func balanceIsDistinctFromFailure() async throws {
+        let wallet = WalletActor(store: InMemorySigningKeyStore())
+        let address = try await wallet.recover(words: canonicalWords)
+        let model = RecoveryViewModel(wallet: wallet)
+        await model.loadInitialState()
+        await model.refreshBalance(for: address) { _ in 0 }
+        #expect(model.balance == .available(0))
+        await model.refreshBalance(for: address) { _ in throw DevnetRPCError.transportFailed("offline") }
+        #expect(model.balance == .unavailable)
+        await model.refreshBalance(for: address) { _ in 123_456_789 }
+        #expect(model.balance == .available(123_456_789))
     }
 
     @Test("A cold start shows the installed wallet")
@@ -196,6 +212,7 @@ struct RecoveryViewModelTests {
 
         model.beginBackupConfirmation()
         #expect(model.phase == .confirm(second))
+        model.backupAnswers = model.backupIndices.map { second.words[$0] }
         await model.confirmBackup()
         #expect(model.phase == .active(WalletAddress(alternateAddress)))
         #expect(try await wallet.activeAddress()?.value == alternateAddress)
@@ -211,8 +228,10 @@ struct RecoveryViewModelTests {
         let challenge = try #require(backupChallenge(of: model.phase))
         model.beginBackupConfirmation()
         #expect(model.phase == .confirm(challenge))
-
+        model.backupAnswers = model.backupIndices.map { challenge.words[$0] }
         await model.cancelBackup()
+        #expect(model.backupAnswers.isEmpty)
+        #expect(model.backupIndices.isEmpty)
         #expect(model.phase == .empty)
         #expect(try await wallet.activeAddress() == nil)
 
@@ -228,13 +247,41 @@ struct RecoveryViewModelTests {
         let model = RecoveryViewModel(wallet: wallet)
 
         await model.startCreate()
-        _ = try #require(backupChallenge(of: model.phase))
+        let challenge = try #require(backupChallenge(of: model.phase))
         model.beginBackupConfirmation()
+        #expect(Set(model.backupIndices).count == 3)
+        model.backupAnswers = ["wrong", "wrong", "wrong"]
         await model.confirmBackup()
+        #expect(model.phase == .confirm(challenge))
+        #expect(try await wallet.activeAddress() == nil)
+        #expect(model.errorMessage != nil)
+        model.backupAnswers = model.backupIndices.map { challenge.words[$0] }
+        await model.confirmBackup()
+        #expect(model.backupAnswers.isEmpty)
 
         #expect(model.phase == .active(WalletAddress(alternateAddress)))
         #expect(model.errorMessage == nil)
         #expect(try await wallet.activeAddress()?.value == alternateAddress)
+    }
+
+    @Test("Unlocking a paused confirmation requires fresh answers")
+    func unlockResumesConfirmation() async throws {
+        let store = LockableStore()
+        store.unlock()
+        let wallet = WalletActor(store: store, entropySource: FixedEntropySource(bytes: alternateEntropy))
+        let model = RecoveryViewModel(wallet: wallet)
+        await model.startCreate()
+        let challenge = try #require(backupChallenge(of: model.phase))
+        model.beginBackupConfirmation()
+        model.backupAnswers = model.backupIndices.map { challenge.words[$0] }
+        store.lock()
+        await model.confirmBackup()
+        #expect(model.phase == .locked)
+        #expect(model.backupAnswers.allSatisfy { $0.isEmpty })
+        store.unlock()
+        await model.retryAfterUnlock()
+        #expect(model.phase == .confirm(challenge))
+        #expect(try await wallet.activeAddress() == nil)
     }
 
     @Test("Recovery with valid words installs the wallet and clears input")

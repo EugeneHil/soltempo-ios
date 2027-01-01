@@ -193,7 +193,7 @@ struct StakeIntentBuildingTests {
     func delegateIntentStakesTheStakeableBalance() throws {
         let balance: UInt64 = 2_282_880 + 3_000_000_000
         let position = makePosition(balance: balance)
-        let intent = try StakeInstructions.makeIntent(for: .delegate, position: position, voter: voteAccount)
+        let intent = try StakeInstructions.makeIntent(for: .delegate, position: position, voter: voteAccount, currentRentExemptReserve: 2_282_880, minimumDelegation: 1_000_000_000)
 
         #expect(intent.action == .delegateStake)
         #expect(intent.amountLamports == 3_000_000_000)
@@ -217,7 +217,7 @@ struct StakeIntentBuildingTests {
         let position = makePosition(balance: 2_282_880 + 500_000_000)
 
         #expect(throws: StakeIntentError.belowMinimumDelegation(minimum: 1_000_000_000, offered: 500_000_000)) {
-            try StakeInstructions.makeIntent(for: .delegate, position: position, voter: voteAccount)
+            try StakeInstructions.makeIntent(for: .delegate, position: position, voter: voteAccount, currentRentExemptReserve: 2_282_880, minimumDelegation: 1_000_000_000)
         }
     }
 
@@ -286,16 +286,19 @@ struct StakeIntentBuildingTests {
         let first = try StakeInstructions.makeCreateIntent(
             payer: wallet,
             fundingSOL: "3",
+            rentReserve: 2_282_880,
             entropy: DeterministicEntropy(seed: 0x21)
         )
         let second = try StakeInstructions.makeCreateIntent(
             payer: wallet,
             fundingSOL: "3",
+            rentReserve: 2_282_880,
             entropy: DeterministicEntropy(seed: 0x21)
         )
         let other = try StakeInstructions.makeCreateIntent(
             payer: wallet,
             fundingSOL: "3",
+            rentReserve: 2_282_880,
             entropy: DeterministicEntropy(seed: 0x99)
         )
 
@@ -312,7 +315,7 @@ struct StakeIntentBuildingTests {
     @Test("Create funding below the rent-exempt reserve is rejected before review")
     func createFundingBelowRentReserveIsRejected() {
         #expect(throws: StakeIntentError.insufficientRentReserve(needed: 2_282_880, offered: 1_000_000)) {
-            try StakeInstructions.makeCreateIntent(payer: wallet, fundingSOL: "0.001", entropy: DeterministicEntropy(seed: 0x21))
+            try StakeInstructions.makeCreateIntent(payer: wallet, fundingSOL: "0.001", rentReserve: 2_282_880, entropy: DeterministicEntropy(seed: 0x21))
         }
     }
 }
@@ -378,7 +381,7 @@ struct StakeUnwindTests {
 
         func save(_ record: PendingTransactionRecord) throws {
             journal.withLock {
-                $0.removeAll { $0.intent == record.intent }
+                $0.removeAll { $0.intent.submissionKey == record.intent.submissionKey }
                 $0.append(record)
             }
         }
@@ -389,10 +392,6 @@ struct StakeUnwindTests {
 
         func remove(_ record: PendingTransactionRecord) throws {
             journal.withLock { $0.removeAll { $0 == record } }
-        }
-
-        func record(for intent: TransactionIntent) throws -> PendingTransactionRecord? {
-            journal.withLock { $0.first { $0.intent == intent } }
         }
     }
 
@@ -417,6 +416,7 @@ struct StakeUnwindTests {
         let staged = try StakeInstructions.makeCreateIntent(
             payer: wallet,
             fundingSOL: "2.5",
+            rentReserve: 2_282_880,
             entropy: DeterministicEntropy(seed: 0x21)
         )
         let transientAddress = staged.transientSigner.address
@@ -516,6 +516,7 @@ struct StakeMessageAssemblyTests {
         let staged = try StakeInstructions.makeCreateIntent(
             payer: wallet,
             fundingSOL: "3",
+            rentReserve: 2_282_880,
             entropy: DeterministicEntropy(seed: 0x21)
         )
         let transientBytes: [UInt8] = [UInt8](staged.transientSigner.publicKey)

@@ -24,6 +24,46 @@ struct DevnetRPCTests {
         MockURLProtocol.reset()
     }
 
+    @Test("Validator details bind the vote account to its signed name and last vote")
+    func validatorDetails() async throws {
+        let rpc = try makeMockedRPC()
+        let vote = StakeFixture.voter
+        let identity = StakeFixture.staker
+        MockURLProtocol.setHandler { _, body in
+            let data = try #require(body)
+            let request = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            if request["method"] as? String == "getVoteAccounts" {
+                let votes = #"{"current":[{"votePubkey":"\#(vote.value)","nodePubkey":"\#(identity.value)","commission":5,"lastVote":123}],"delinquent":[]}"#
+                return (200, jsonRPCResponse(votes))
+            }
+            #expect(request["method"] as? String == "getProgramAccounts")
+            let info = #"[{"account":{"data":{"parsed":{"type":"validatorInfo","info":{"keys":[{"pubkey":"\#(identity.value)","signer":true}],"configData":{"name":"Example validator"}}}}}}]"#
+            return (200, jsonRPCResponse(info))
+        }
+        let details = try await rpc.validatorDetails(for: vote)
+        #expect(details.name == "Example validator")
+        #expect(details.commission == 5)
+        #expect(details.lastVoteSlot == 123)
+        #expect(details.identity == identity)
+    }
+
+    @Test("Validator metadata is optional when no name is published")
+    func unnamedValidator() async throws {
+        let rpc = try makeMockedRPC()
+        let vote = StakeFixture.voter
+        MockURLProtocol.setHandler { _, body in
+            let data = try #require(body)
+            let request = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            if request["method"] as? String == "getVoteAccounts" {
+                return (200, jsonRPCResponse(#"{"current":[{"votePubkey":"\#(vote.value)","nodePubkey":"\#(StakeFixture.staker.value)","commission":0,"lastVote":321}]}"#))
+            }
+            return (200, jsonRPCResponse("[]"))
+        }
+        let details = try await rpc.validatorDetails(for: vote)
+        #expect(details.name == nil)
+        #expect(details.commission == 0)
+    }
+
     @Test("send posts the message base64-encoded to sendTransaction")
     func sendPostsBase64ToTheSendTransactionMethod() async throws {
         let rpc = try makeMockedRPC()
@@ -110,5 +150,21 @@ struct DevnetRPCTests {
         await #expect(throws: DevnetRPCError.malformedResponse("simulateTransaction value has no err field")) {
             _ = try await rpc.simulate(Data([1, 0, 0]))
         }
+    }
+}
+
+extension DevnetRPCTests {
+    @Test("Execution metadata supplies the actual fee only when available")
+    func executionFee() async throws {
+        let rpc = try makeMockedRPC()
+        MockURLProtocol.setHandler { _, body in
+            let data = try #require(body)
+            let request = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            #expect(request["method"] as? String == "getTransaction")
+            return (200, jsonRPCResponse(#"{"meta":{"fee":5100}}"#))
+        }
+        #expect(try await rpc.executionFee(for: testSignature) == 5_100)
+        MockURLProtocol.setHandler { _, _ in (200, jsonRPCResponse(#"{"meta":null}"#)) }
+        #expect(try await rpc.executionFee(for: testSignature) == nil)
     }
 }
