@@ -128,6 +128,12 @@ extension FilePendingTransactionStoreTests {
         #expect(history.forWallet(record.intent.source) == [receipt])
         #expect(history.forWallet(record.intent.destination).isEmpty)
         #expect(history.forWallet(record.intent.source).first?.actualFee == 5_100)
+
+        let second = try makeRecord(action: .deactivateStake, signatureBytes: [0x03])
+        try reopened.save(second)
+        let next = Receipt(intent: second.intent, signature: second.signature, state: .failed("Rejected"))
+        try reopened.complete(second, receipt: next)
+        #expect(try store.history() == [receipt, next])
     }
 }
 

@@ -405,8 +405,9 @@ struct TransactionCoordinatorTests {
         let (coordinator, wallet, sender, store) = makeStack()
         let firstIntent = try makeIntent()
         let secondIntent = try makeIntent(action: .deactivateStake)
-        _ = try await coordinator.approve(makeQuote(intent: firstIntent))
-        _ = try await coordinator.approve(makeQuote(intent: secondIntent))
+        let first = try await coordinator.approve(makeQuote(intent: firstIntent))
+        wallet.rotateSignature()
+        let second = try await coordinator.approve(makeQuote(intent: secondIntent))
         #expect(try store.records().count == 2)
 
         sender.setStatus(.confirmed)
@@ -414,7 +415,7 @@ struct TransactionCoordinatorTests {
 
         #expect(try store.records().isEmpty)
         let closed = await coordinator.closedReceipts()
-        #expect(closed.count == 2)
+        #expect(closed.map(\.signature) == [first.signature, second.signature])
         #expect(closed.allSatisfy { $0.state == .confirmed })
         #expect(wallet.requestCount == 2)
     }
