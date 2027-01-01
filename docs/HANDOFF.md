@@ -2,7 +2,7 @@
 
 ## Demo readiness
 
-Continue on `fix/ST-8-demo-readiness` using the [priority plan](superpowers/plans/2027-01-01-demo-readiness.md). The first P0 change checks expiry before signing and treats the last valid height as inclusive. Regression tests are written. Windows lacks Xcode and Swift. Run the native suite and coverage gate on macOS before checking off the first item. Next, bind each review to its screen and signer.
+[PR #20](https://github.com/EugeneHil/soltempo-ios/pull/20) on `fix/ST-8-demo-readiness` contains the P0 changes. See the [priority plan](superpowers/plans/2027-01-01-demo-readiness.md) for CI evidence. The first run failed because the replacement quote reused an expired height. The corrected fixture and added tests passed on `f640c73` with 129 Swift tests and 88.94% coverage. The remaining P0 step is the owner-run Devnet walkthrough in [the release checklist](e2e-checklist.md). Record the original signature and check the Explorer link after relaunch.
 
 ## Release review checkpoint
 

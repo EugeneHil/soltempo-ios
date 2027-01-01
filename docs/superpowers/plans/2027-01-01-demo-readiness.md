@@ -1,16 +1,19 @@
 # SolTempo demo readiness
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 Use disposable Devnet accounts. For each change, reproduce the regression, run the native suite with warnings as errors and verify the 80% coverage gate. Record live evidence separately in the release checklist.
 
 ## P0 — Interview demo
 
-- [ ] Check block height at review and before signing. Test equality and one block past expiry. Reject stale approvals before signing, saving or sending. Require a fresh review. Verify the native tests on macOS.
-- [ ] Give each review one owner and bind its signer to the draft. Test tab changes, edits during approval, repeated taps and wallet changes. Show the withdrawal stake account, recipient, amount, fee and simulation on review.
-- [ ] Poll pending signatures after submission and on foreground with bounded retries, cancellation and manual retry. Test ambiguous sends, relaunch, history gaps and duplicate approvals. Preserve the original signature until the outcome is known.
-- [ ] Connect live receipts to Explorer on Devnet. Show the operation, addresses, status, observation and next action. Verify the original link after interruption and relaunch.
-- [ ] Refresh positions after confirmation and on demand. Revalidate the selected account before review. Test stale responses and failed refreshes. Walk through recovery, deactivation, interruption, reconciliation and withdrawal on Devnet.
+[PR #20](https://github.com/EugeneHil/soltempo-ios/pull/20) passed [macOS CI](https://github.com/EugeneHil/soltempo-ios/actions/runs/53126212459) on `f640c73` with 129 Swift tests and 88.94% weighted coverage (1455 of 1636 lines). [Recovery compatibility](https://github.com/EugeneHil/soltempo-ios/actions/runs/53126212394) passed. The live walkthrough requires a prepared disposable wallet and a device.
+
+- [x] Check block height at review and before signing. Test equality and one block past expiry. Reject stale approvals before signing, saving or sending. Require a fresh review. Verify the native tests on macOS.
+- [x] Give each review one owner and bind its signer to the draft. Test tab changes, edits during approval, repeated taps and wallet changes. Show the withdrawal stake account, recipient, amount, fee and simulation on review.
+- [x] Poll pending signatures after submission and on foreground with bounded retries, cancellation and manual retry. Test ambiguous sends, relaunch, history gaps and duplicate approvals. Preserve the original signature until the outcome is known.
+- [x] Connect live receipts to Explorer on Devnet. Show the operation, addresses, status, observation and next action. Verify the original link after interruption and relaunch.
+- [ ] Refresh positions after confirmation and on demand. Revalidate the selected account before review. Test stale responses and failed refreshes.
+- [ ] Walk through recovery, deactivation, interruption, reconciliation and withdrawal on Devnet.
 
 ## P1 — Accuracy and onboarding
 
