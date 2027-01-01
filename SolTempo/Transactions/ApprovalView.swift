@@ -29,7 +29,7 @@ struct ApprovalView: View {
                     row("Balance above reserve", "\(decimalSOL(principal)) SOL")
                 }
             }
-            row("Message fee", "\(decimalSOL(quote.feeLamports)) SOL")
+            row("Estimated fee", "\(decimalSOL(quote.feeLamports)) SOL")
             row("Available balance", "\(decimalSOL(quote.balanceLamports)) SOL")
             row("Wallet", quote.intent.source.value)
             if let stake = quote.intent.stakeAccount {
@@ -91,14 +91,23 @@ struct SubmissionReceiptView: View {
         VStack(alignment: .leading, spacing: DesignTokens.spacing) {
             Text(receipt.intent.action.rawValue)
                 .font(DesignTokens.captionFont)
-            Text("Solana Devnet")
+            Text(DesignTokens.liveSourceLabel)
+            Text("Amount: \(decimalSOL(receipt.intent.amountLamports)) SOL")
+            if let estimated = receipt.estimatedFee {
+                Text("Estimated fee: \(estimated) lamports")
+            }
+            if let actual = receipt.actualFee {
+                Text("Actual fee: \(actual) lamports")
+            } else if receipt.state == .confirmed || receipt.completedAt != nil {
+                Text(receipt.state == .expiredVerifiedNonInclusion ? "Transaction expired without execution" : "Actual fee unavailable")
+            }
             Text("Stake account: " + (receipt.intent.stakeAccount ?? receipt.intent.destination).value)
             Text("Wallet: " + receipt.intent.source.value)
             Text(Base58.encode(receipt.signature.bytes))
                 .font(DesignTokens.monospacedValueFont)
                 .textSelection(.enabled)
             status.font(DesignTokens.captionFont)
-            if let observedAt {
+            if let observedAt = receipt.completedAt ?? observedAt {
                 Text("Receipt updated: " + observedAt.formatted(date: .abbreviated, time: .standard))
                     .font(DesignTokens.captionFont)
             }

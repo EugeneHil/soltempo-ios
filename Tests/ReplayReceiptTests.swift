@@ -133,16 +133,16 @@ struct ReplayPlaybackTests {
         let second = drainSource(script)
 
         #expect(first == second)
-        try #require(first.count == 3)
+        try #require(first.count == 7)
         #expect(first[0].epoch == 7)
         #expect(first[1].epoch == 7)
-        #expect(first[2].epoch == 8)
+        #expect(first[4].epoch == 8)
         #expect(first[0].timestamp == script.events[0].recordedAt)
         #expect(first[1].timestamp == script.events[1].recordedAt)
         #expect(first[2].timestamp == script.events[2].recordedAt)
-        #expect(first[0].positions.first?.activation == .active)
-        #expect(first[1].positions.first?.activation == .deactivating)
-        #expect(first[2].positions.first?.activation == .inactive)
+        #expect(first[1].positions.first?.activation == .active)
+        #expect(first[2].positions.first?.activation == .deactivating)
+        #expect(first[4].positions.first?.activation == .inactive)
     }
 
     @Test("Advancing past the last recorded step holds the final snapshot")
@@ -153,8 +153,8 @@ struct ReplayPlaybackTests {
         while !source.isFinished {
             snapshots.append(source.advance())
         }
-        try #require(snapshots.count == 3)
-        #expect(source.advance() == snapshots[2])
+        try #require(snapshots.count == 7)
+        #expect(source.advance() == snapshots[6])
     }
 
     @Test("The replay model advances through the fixture and renders scenario receipts")
@@ -166,17 +166,18 @@ struct ReplayPlaybackTests {
         )
         model.begin()
         model.advance()
-
-        #expect(model.snapshot == StakeSnapshot(
-            epoch: script.events[0].epoch,
-            positions: script.events[0].positions,
-            timestamp: script.events[0].recordedAt
-        ))
         model.advance()
+
         #expect(model.snapshot == StakeSnapshot(
             epoch: script.events[1].epoch,
             positions: script.events[1].positions,
             timestamp: script.events[1].recordedAt
+        ))
+        model.advance()
+        #expect(model.snapshot == StakeSnapshot(
+            epoch: script.events[2].epoch,
+            positions: script.events[2].positions,
+            timestamp: script.events[2].recordedAt
         ))
         #expect(model.receipts.count == 1)
         #expect(model.receipts.first?.source == .replay)
@@ -242,8 +243,8 @@ struct SolReceiptTests {
     func deactivatingObservationExplainsTheCooldown() throws {
         let script = try makeScript()
         let snapshots = drainSource(script)
-        try #require(snapshots.count == 3)
-        let receipt = SolReceipt(record: makeDeactivateRecord(fee: 5_000), observation: snapshots[1])
+        try #require(snapshots.count == 7)
+        let receipt = SolReceipt(record: makeDeactivateRecord(fee: 5_000), observation: snapshots[2])
 
         #expect(receipt.status == .confirmed)
         #expect(receipt.nextAction == .waitUntilEpoch(8))
@@ -264,8 +265,8 @@ struct SolReceiptTests {
     func cooledObservationMarksWithdrawalAvailable() throws {
         let script = try makeScript()
         let snapshots = drainSource(script)
-        try #require(snapshots.count == 3)
-        let receipt = SolReceipt(record: makeDeactivateRecord(fee: 5_000), observation: snapshots[2])
+        try #require(snapshots.count == 7)
+        let receipt = SolReceipt(record: makeDeactivateRecord(fee: 5_000), observation: snapshots[4])
 
         #expect(receipt.status == .confirmed)
         #expect(receipt.nextAction == .withdrawAvailable)
@@ -331,14 +332,30 @@ extension ReplayPlaybackTests {
             .url(forResource: "stake-replay-v1", withExtension: "json")))
         model.begin()
         model.advance()
+        #expect(model.receipts.first?.intent.action == .delegateStake)
+        #expect(model.receipts.first?.status == .confirmed)
+        model.advance()
         #expect(model.receipts.first?.status == .pending)
         model.advance()
         #expect(model.receipts.first?.nextAction == .waitUntilEpoch(8))
         model.advance()
+        #expect(model.receipts.first?.status == .failed)
+        model.advance()
         #expect(model.receipts.first?.nextAction == .withdrawAvailable)
+        model.advance()
+        #expect(model.receipts.first?.status == .interrupted)
+        let signature = model.receipts.first?.signature
+        model.advance()
+        #expect(model.receipts.first?.status == .confirmed)
+        #expect(model.receipts.first?.intent.action == .withdrawStake)
+        #expect(model.receipts.first?.signature == signature)
+        #expect(model.isFinished)
         #expect(model.receipts.first?.source == .replay)
         #expect(model.receipts.first?.explorerURL == nil)
         model.begin()
+        model.advance()
+        #expect(model.receipts.first?.intent.action == .delegateStake)
+        #expect(model.receipts.first?.status == .confirmed)
         model.advance()
         #expect(model.receipts.first?.status == .pending)
     }

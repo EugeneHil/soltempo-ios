@@ -48,6 +48,7 @@ private final class CountingWallet: WalletSigning, @unchecked Sendable {
 private final class FakeSender: TransactionSending, @unchecked Sendable {
     private struct State {
         var sendCount = 0
+        var executionFee: UInt64?
         var sendError: Error?
         var status: SignatureStatus = .notFound
         var statusError: Error?
@@ -56,6 +57,14 @@ private final class FakeSender: TransactionSending, @unchecked Sendable {
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
+
+    func setExecutionFee(_ value: UInt64) {
+        state.withLock { $0.executionFee = value }
+    }
+
+    func executionFee(for signature: Signature) async throws -> UInt64? {
+        state.withLock { $0.executionFee }
+    }
 
     func makeSendThrow(_ error: Error) {
         state.withLock { $0.sendError = error }
@@ -257,7 +266,7 @@ struct TransactionCoordinatorTests {
 
         #expect(try store.records().isEmpty)
         let closed = await relaunched.closedReceipts()
-        #expect(closed == [Receipt(intent: intent, signature: receipt.signature, state: .confirmed)])
+        #expect(closed == [Receipt(intent: intent, signature: receipt.signature, state: .confirmed, estimatedFee: defaultFeeLamports, completedAt: closed.first?.completedAt)])
         #expect(wallet.requestCount == 1)
         #expect(sender.sendCount == 1)
     }
@@ -274,7 +283,7 @@ struct TransactionCoordinatorTests {
 
         #expect(try store.records().count == 1)
         let opened = try await coordinator.receipt(for: intent)
-        #expect(opened == Receipt(intent: intent, signature: receipt.signature, state: .pending))
+        #expect(opened == Receipt(intent: intent, signature: receipt.signature, state: .pending, estimatedFee: defaultFeeLamports))
         #expect(wallet.requestCount == 1)
     }
 
@@ -293,7 +302,7 @@ struct TransactionCoordinatorTests {
             try await coordinator.approve(makeQuote(intent: intent, blockhash: "Cs8KY3PiWrCMAytMsBRQo8EdGbticVtdvufLnb2UhXh"))
         }
         let opened = try await coordinator.receipt(for: intent)
-        #expect(opened == Receipt(intent: intent, signature: original.signature, state: .unresolvedHistory))
+        #expect(opened == Receipt(intent: intent, signature: original.signature, state: .unresolvedHistory, estimatedFee: defaultFeeLamports))
         #expect(try store.records().count == 1)
         #expect(wallet.requestCount == 1)
         #expect(sender.sendCount == 1)
@@ -316,7 +325,7 @@ struct TransactionCoordinatorTests {
 
         #expect(try store.records().isEmpty)
         let closed = await coordinator.closedReceipts()
-        #expect(closed == [Receipt(intent: intent, signature: original.signature, state: .confirmed)])
+        #expect(closed == [Receipt(intent: intent, signature: original.signature, state: .confirmed, estimatedFee: defaultFeeLamports, completedAt: closed.first?.completedAt)])
         #expect(wallet.requestCount == 1)
         #expect(sender.sendCount == 1)
     }
@@ -408,5 +417,34 @@ struct TransactionCoordinatorTests {
         #expect(closed.count == 2)
         #expect(closed.allSatisfy { $0.state == .confirmed })
         #expect(wallet.requestCount == 2)
+    }
+}
+
+extension TransactionCoordinatorTests {
+    @Test("The coordinator restores the actual charge and original signature after relaunch")
+    func restoredHistory() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let sender = FakeSender()
+        let wallet = CountingWallet()
+        let coordinator = TransactionCoordinator(
+            sender: sender, wallet: wallet, store: FilePendingTransactionStore(directory: directory)
+        )
+        let intent = try makeIntent()
+        let pending = try await coordinator.approve(makeQuote(intent: intent))
+        sender.setStatus(.confirmed)
+        sender.setExecutionFee(5_100)
+        await coordinator.reconcile()
+        let restored = TransactionCoordinator(
+            sender: sender, wallet: wallet, store: FilePendingTransactionStore(directory: directory)
+        )
+        await restored.reconcile()
+        let history = await restored.closedReceipts()
+        #expect(history.count == 1)
+        #expect(history.first?.signature == pending.signature)
+        #expect(history.first?.estimatedFee == defaultFeeLamports)
+        #expect(history.first?.actualFee == 5_100)
+        #expect(history.first?.completedAt != nil)
+        #expect(sender.sendCount == 1)
+        #expect(wallet.requestCount == 1)
     }
 }

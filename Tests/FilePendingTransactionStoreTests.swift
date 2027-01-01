@@ -130,3 +130,21 @@ extension FilePendingTransactionStoreTests {
         #expect(history.forWallet(record.intent.source).first?.actualFee == 5_100)
     }
 }
+
+extension FilePendingTransactionStoreTests {
+    @Test("A previous journal and interrupted completion preserve the original signature")
+    func interruptedCompletion() throws {
+        let (store, directory) = try makeStore()
+        let record = try makeRecord()
+        try JSONEncoder().encode([record]).write(to: store.journalURL)
+        let receipt = Receipt(intent: record.intent, signature: record.signature, state: .confirmed)
+        let history = directory.appendingPathComponent("completed-receipts.json")
+        try FileManager.default.createDirectory(at: history, withIntermediateDirectories: false)
+        #expect(throws: (any Error).self) { try store.complete(record, receipt: receipt) }
+        #expect(try store.records() == [record])
+        try FileManager.default.removeItem(at: history)
+        try store.complete(record, receipt: receipt)
+        try store.complete(record, receipt: receipt)
+        #expect(try store.history() == [receipt])
+    }
+}

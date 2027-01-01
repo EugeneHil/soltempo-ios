@@ -33,14 +33,19 @@ protocol TransactionSending: Sendable {
     func send(_ transaction: Data) async throws
     /// The cluster's status observation for a signature.
     func status(of signature: Signature) async throws -> SignatureStatus
+    func executionFee(for signature: Signature) async throws -> UInt64?
     /// Whether history can attest the absence of the signature.
     func historyCoverage(for signature: Signature) async throws -> HistoryCoverage
     /// The currently observed block height.
     func currentBlockHeight() async throws -> UInt64
 }
 
+extension TransactionSending {
+    func executionFee(for signature: Signature) async throws -> UInt64? { nil }
+}
+
 /// The states a receipt presents.
-enum SubmissionState: Sendable, Equatable, Hashable {
+enum SubmissionState: Sendable, Equatable, Hashable, Codable {
     /// Submitted; the outcome is not decided yet.
     case pending
     /// Confirmed on the cluster.
@@ -56,13 +61,24 @@ enum SubmissionState: Sendable, Equatable, Hashable {
 }
 
 /// The public receipt of a submitted intent.
-struct Receipt: Sendable, Equatable {
+struct Receipt: Sendable, Equatable, Codable {
     let intent: TransactionIntent
     let signature: Signature
     let state: SubmissionState
 
-    var estimatedFee: UInt64? = nil
-    var actualFee: UInt64? = nil
+    let estimatedFee: UInt64?
+    let actualFee: UInt64?
+    let completedAt: Date?
+
+    init(intent: TransactionIntent, signature: Signature, state: SubmissionState,
+         estimatedFee: UInt64? = nil, actualFee: UInt64? = nil, completedAt: Date? = nil) {
+        self.intent = intent
+        self.signature = signature
+        self.state = state
+        self.estimatedFee = estimatedFee
+        self.actualFee = actualFee
+        self.completedAt = completedAt
+    }
 
     var explorerURL: URL? {
         URL(string: "\(DesignTokens.devnetExplorerTransactionURL)\(Base58.encode(signature.bytes))?cluster=devnet")
@@ -109,6 +125,10 @@ actor TransactionCoordinator {
         self.sender = sender
         self.wallet = wallet
         self.store = store
+        let pending = (try? store.records()) ?? []
+        closed = ((try? store.history()) ?? []).filter { item in
+            !pending.contains { $0.signature == item.signature }
+        }
     }
 
     /// Approves the reviewed quote: sign locally, journal atomically, then
@@ -189,7 +209,11 @@ actor TransactionCoordinator {
         } catch {
             // Ambiguous transport outcome; leave the record pending.
         }
-        return Receipt(intent: intent, signature: signature, state: observedStates[intent] ?? .pending)
+        if let completed = closed.last(where: { $0.signature == signature && $0.intent == intent }) {
+            return completed
+        }
+        return Receipt(intent: intent, signature: signature, state: observedStates[intent] ?? .pending,
+                       estimatedFee: record.feeLamports)
     }
 
     /// The receipt for an equivalent intent: the journaled original with its
@@ -201,7 +225,8 @@ actor TransactionCoordinator {
         return Receipt(
             intent: intent,
             signature: record.signature,
-            state: observedStates[intent] ?? .pending
+            state: observedStates[intent] ?? .pending,
+            estimatedFee: record.feeLamports
         )
     }
 
@@ -220,10 +245,19 @@ actor TransactionCoordinator {
                 case .pending, .unresolvedHistory:
                     continue
                 case .confirmed, .failed, .expiredVerifiedNonInclusion:
-                    try store.remove(record)
-                    closed.append(
-                        Receipt(intent: record.intent, signature: record.signature, state: state)
+                    let actualFee: UInt64?
+                    if state == .expiredVerifiedNonInclusion {
+                        actualFee = nil
+                    } else {
+                        actualFee = try? await sender.executionFee(for: record.signature)
+                    }
+                    let receipt = Receipt(
+                        intent: record.intent, signature: record.signature, state: state,
+                        estimatedFee: record.feeLamports, actualFee: actualFee, completedAt: Date()
                     )
+                    try store.complete(record, receipt: receipt)
+                    closed.removeAll { $0.signature == receipt.signature }
+                    closed.append(receipt)
                 }
             } catch {
                 // Observation failed; the record stays journaled and pending.
@@ -238,7 +272,8 @@ actor TransactionCoordinator {
 
     func pendingReceipts() throws -> [Receipt] {
         try store.records().map { record in
-            Receipt(intent: record.intent, signature: record.signature, state: observedStates[record.intent] ?? .pending)
+            Receipt(intent: record.intent, signature: record.signature,
+                    state: observedStates[record.intent] ?? .pending, estimatedFee: record.feeLamports)
         }
     }
 

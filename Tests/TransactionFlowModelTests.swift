@@ -274,7 +274,7 @@ struct TransactionFlowModelTests {
         let quote = try await review(intent, in: model)
         await model.approve(quote)
 
-        #expect(model.receipt == Receipt(intent: intent, signature: Signature(bytes: Data(repeating: 0x5A, count: 64)), state: .pending))
+        #expect(model.receipt == Receipt(intent: intent, signature: Signature(bytes: Data(repeating: 0x5A, count: 64)), state: .pending, estimatedFee: defaultFeeLamports))
         #expect(model.errorMessage == nil)
         #expect(try store.records().count == 1)
         #expect(sender.sendCount == 1)
@@ -308,7 +308,7 @@ struct TransactionFlowModelTests {
 
         #expect(try store.records().isEmpty)
         let closed = model.closedReceipts
-        #expect(closed == [Receipt(intent: intent, signature: Signature(bytes: Data(repeating: 0x5A, count: 64)), state: .confirmed)])
+        #expect(closed == [Receipt(intent: intent, signature: Signature(bytes: Data(repeating: 0x5A, count: 64)), state: .confirmed, estimatedFee: defaultFeeLamports, completedAt: closed.first?.completedAt)])
         #expect(wallet.requestCount == 1)
     }
 
@@ -399,7 +399,7 @@ struct TransactionFlowModelTests {
 
         await model.approve(freshQuote)
         #expect(model.errorMessage == nil)
-        #expect(model.receipt == Receipt(intent: secondIntent, signature: Signature(bytes: Data(repeating: 0x5A, count: 64)), state: .pending))
+        #expect(model.receipt == Receipt(intent: secondIntent, signature: Signature(bytes: Data(repeating: 0x5A, count: 64)), state: .pending, estimatedFee: defaultFeeLamports))
         #expect(wallet.requestCount == 1)
     }
 

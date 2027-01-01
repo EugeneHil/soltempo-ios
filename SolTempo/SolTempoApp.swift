@@ -5,6 +5,7 @@ import WalletCore
 struct SolTempoApp: App {
     @State private var walletModel: RecoveryViewModel
     @State private var flowModel: TransactionFlowModel
+    @State private var replaying = false
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -20,7 +21,14 @@ struct SolTempoApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if case .active(let address) = walletModel.phase {
+                if replaying {
+                    NavigationStack {
+                        OfflineReplayView()
+                            .toolbar {
+                                Button("Exit replay") { replaying = false }
+                            }
+                    }
+                } else if case .active(let address) = walletModel.phase {
                     TabView(selection: Binding(get: { flowModel.tab }, set: { flowModel.selectTab($0) })) {
                         NavigationStack { StakeView(flow: flowModel, walletAddress: address) }
                             .tag(TransactionFlowModel.Tab.stake)
@@ -28,16 +36,16 @@ struct SolTempoApp: App {
                         NavigationStack { QuoteView(flow: flowModel, walletAddress: address) }
                             .tag(TransactionFlowModel.Tab.compose)
                             .tabItem { Label("Compose", systemImage: "square.and.pencil") }
-                        WalletView(model: walletModel)
+                        WalletView(model: walletModel) { replaying = true }
                             .tag(TransactionFlowModel.Tab.wallet)
                             .tabItem { Label("Wallet", systemImage: "wallet.bifold") }
                     }
                 } else {
-                    WalletView(model: walletModel)
+                    WalletView(model: walletModel) { replaying = true }
                 }
             }
-            .task(id: scenePhase == .active ? flowModel.pollRevision : nil) {
-                guard scenePhase == .active else { return }
+            .task(id: scenePhase == .active && !replaying ? flowModel.pollRevision : nil) {
+                guard scenePhase == .active, !replaying else { return }
                 await flowModel.poll()
             }
             .onChange(of: activeWalletAddress) { flowModel.invalidateReview() }

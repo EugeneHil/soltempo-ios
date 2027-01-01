@@ -63,7 +63,7 @@ final class TransactionFlowModel {
         closedReceipts = closed
         await refreshPendingReceipts()
         for item in newReceipts {
-            observedAt[item.signature.bytes] = Date()
+            observedAt[item.signature.bytes] = item.completedAt ?? Date()
         }
         if let current = receipt {
             receipt = (closedReceipts + pendingReceipts).last { $0.signature == current.signature } ?? current
@@ -179,7 +179,7 @@ final class TransactionFlowModel {
     private func refreshPendingReceipts() async {
         if let pending = try? await coordinator.pendingReceipts() {
             for item in pending where !pendingReceipts.contains(item) {
-                observedAt[item.signature.bytes] = Date()
+                observedAt[item.signature.bytes] = item.completedAt ?? Date()
             }
             pendingReceipts = pending
         }

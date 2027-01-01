@@ -18,6 +18,8 @@ struct SolReceipt: Sendable, Equatable {
         case pending
         /// The observation shows the operation landed.
         case confirmed
+        case failed
+        case interrupted
     }
 
     /// What the chain permits next, explained for the learner.
@@ -50,7 +52,7 @@ struct SolReceipt: Sendable, Equatable {
     let explorerURL: URL?
     let source: ReceiptSource
 
-    init(record: PendingTransactionRecord, observation: StakeSnapshot?, source: ReceiptSource = .live) {
+    init(record: PendingTransactionRecord, observation: StakeSnapshot?, source: ReceiptSource = .live, outcome: Status? = nil) {
         let intent = record.intent
         self.intent = intent
         self.amountLamports = intent.amountLamports
@@ -65,39 +67,45 @@ struct SolReceipt: Sendable, Equatable {
         // The follow-up observation decides whether the operation landed and
         // what the chain permits next.
         let position = observation?.positions.first { $0.address == intent.stakeAccountAddress }
-        switch intent.action {
-        case .createStake, .delegateStake:
-            if position != nil {
-                status = .confirmed
-                nextAction = .none
-            } else {
-                status = .pending
-                nextAction = .none
-            }
-        case .deactivateStake:
-            if let position, let deactivation = position.delegation?.deactivationEpoch {
-                if position.activation == .deactivating {
+        if let outcome {
+            status = outcome
+            nextAction = .none
+        } else {
+            switch intent.action {
+            case .createStake, .delegateStake:
+                if position != nil {
                     status = .confirmed
-                    nextAction = .waitUntilEpoch(deactivation + 1)
-                } else if position.activation == .inactive {
-                    status = .confirmed
-                    nextAction = .withdrawAvailable
+                    nextAction = .none
                 } else {
                     status = .pending
                     nextAction = .none
                 }
-            } else {
-                status = .pending
-                nextAction = .none
+            case .deactivateStake:
+                if let position, let deactivation = position.delegation?.deactivationEpoch {
+                    if position.activation == .deactivating {
+                        status = .confirmed
+                        nextAction = .waitUntilEpoch(deactivation + 1)
+                    } else if position.activation == .inactive {
+                        status = .confirmed
+                        nextAction = .withdrawAvailable
+                    } else {
+                        status = .pending
+                        nextAction = .none
+                    }
+                } else {
+                    status = .pending
+                    nextAction = .none
+                }
+            case .withdrawStake:
+                if position == nil {
+                    status = .confirmed
+                    nextAction = .none
+                } else {
+                    status = .pending
+                    nextAction = .none
+                }
             }
-        case .withdrawStake:
-            if position == nil {
-                status = .confirmed
-                nextAction = .none
-            } else {
-                status = .pending
-                nextAction = .none
-            }
+
         }
 
         // Explorer links exist only for live signatures; a replay receipt's

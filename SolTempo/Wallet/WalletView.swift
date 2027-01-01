@@ -8,9 +8,11 @@ import WalletCore
 struct WalletView: View {
     @State private var model: RecoveryViewModel
     @State private var confirmsRemoval = false
+    let onReplay: () -> Void
     @Environment(\.scenePhase) private var scenePhase
 
-    init(model: RecoveryViewModel) {
+    init(model: RecoveryViewModel, onReplay: @escaping () -> Void) {
+        self.onReplay = onReplay
         _model = State(initialValue: model)
     }
 
@@ -41,6 +43,12 @@ struct WalletView: View {
             case .recovery: recoveryForm
             case .locked: lockedState
             case .active(let address): activeWallet(address)
+            }
+            switch model.phase {
+            case .empty, .active:
+                Button("Offline replay", action: onReplay)
+            default:
+                EmptyView()
             }
             if let errorMessage = model.errorMessage {
                 Text(errorMessage)

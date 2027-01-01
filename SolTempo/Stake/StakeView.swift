@@ -54,9 +54,8 @@ struct StakeView: View {
                 } else if let error = flow.errorMessage {
                     Text(error).font(DesignTokens.captionFont).foregroundStyle(DesignTokens.errorColor)
                 }
-                ForEach((flow.pendingReceipts + flow.closedReceipts).filter {
-                    $0.intent.source == walletAddress
-                        && (flow.draftQuote == nil || $0.signature != flow.receipt?.signature)
+                ForEach((flow.pendingReceipts + flow.closedReceipts).forWallet(walletAddress).filter {
+                    flow.draftQuote == nil || $0.signature != flow.receipt?.signature
                 }, id: \.signature.bytes) { receipt in
                     SubmissionReceiptView(receipt: receipt, observedAt: flow.observedAt[receipt.signature.bytes])
                 }

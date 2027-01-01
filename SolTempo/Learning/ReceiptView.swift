@@ -15,7 +15,7 @@ struct ReceiptView: View {
             row("Operation", receipt.intent.action.rawValue)
             row("Amount", "\(decimalSOL(receipt.amountLamports)) SOL")
             if let fee = receipt.feeLamports {
-                row("Message fee (journaled from the review quote)", "\(decimalSOL(fee)) SOL")
+                row("Estimated fee", "\(decimalSOL(fee)) SOL")
             } else {
                 row("Message fee", "Not priced at review time")
             }
@@ -27,7 +27,9 @@ struct ReceiptView: View {
             if let epoch = receipt.epoch {
                 row("Observed epoch", String(epoch))
             }
-            row("Signature", Self.short(receipt.signature))
+            if receipt.source == .live {
+                row("Signature", Self.short(receipt.signature))
+            }
             nextActionBanner
             if let url = receipt.explorerURL {
                 Link("Open in Explorer", destination: url)
@@ -41,7 +43,11 @@ struct ReceiptView: View {
     private var statusBanner: some View {
         switch receipt.status {
         case .pending:
-            banner("Pending — the cluster has not reported the outcome yet.", color: .secondary)
+            banner("Pending — the operation is not yet visible in this observation.", color: .secondary)
+        case .failed:
+            banner("Withdrawal failed. The stake is still cooling down.", color: DesignTokens.errorColor)
+        case .interrupted:
+            banner("Connection interrupted. Check the original submission before retrying.", color: .secondary)
         case .confirmed:
             banner("Confirmed.", color: DesignTokens.successColor)
         }
@@ -54,7 +60,7 @@ struct ReceiptView: View {
             EmptyView()
         case .waitUntilEpoch(let epoch):
             banner(
-                "Deactivation is cooling down; the SOL becomes withdrawable after epoch \(epoch). A confirmed deactivation still locks the funds until then.",
+                "Deactivation is cooling down; check withdrawal availability in epoch \(epoch). A confirmed deactivation still locks the funds until then.",
                 color: .secondary
             )
         case .withdrawAvailable:
@@ -81,5 +87,46 @@ struct ReceiptView: View {
     /// A short stable base58 identity for the signature.
     private static func short(_ signature: Signature) -> String {
         String(Base58.encode(signature.bytes).prefix(12)) + "…"
+    }
+}
+
+struct OfflineReplayView: View {
+    @State private var model: ReplayModel?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: DesignTokens.spacing) {
+                if let model, let snapshot = model.snapshot {
+                    Text(snapshot.timestamp.formatted(date: .abbreviated, time: .shortened))
+                    if let activation = snapshot.positions.first?.activation {
+                        Text("Stake: " + activation.rawValue.capitalized)
+                    }
+                    if let receipt = model.receipts.first {
+                        ReceiptView(receipt: receipt)
+                        if receipt.intent.action == .withdrawStake && receipt.status == .confirmed {
+                            Text("The withdrawal closed the stake account.")
+                        }
+                    }
+                    Button("Next observation") { model.advance() }
+                        .disabled(model.isFinished)
+                    Button("Restart replay") {
+                        model.begin()
+                        model.advance()
+                    }
+                } else {
+                    Text("Recorded scenario unavailable.")
+                }
+            }
+            .padding(DesignTokens.padding)
+        }
+        .navigationTitle("Offline replay")
+        .onAppear {
+            guard let url = Bundle.main.url(forResource: "stake-replay-v1", withExtension: "json"),
+                  let replay = try? ReplayModel.scenario(url: url) else { return }
+            replay.begin()
+            replay.advance()
+            model = replay
+        }
+        .onDisappear { model?.clear() }
     }
 }

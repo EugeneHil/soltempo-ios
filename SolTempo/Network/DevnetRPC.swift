@@ -354,5 +354,13 @@ struct DevnetRPC: DevnetRPCSending {
 extension DevnetRPC: TransactionSending {}
 
 extension DevnetRPC {
-    func executionFee(for signature: Signature) async throws -> UInt64? { nil }
+    func executionFee(for signature: Signature) async throws -> UInt64? {
+        let options: [String: Any] = ["commitment": "confirmed", "encoding": "json",
+                                      "maxSupportedTransactionVersion": 0]
+        let result = try await callRPC(method: "getTransaction", params: [Base58.encode(signature.bytes), options])
+        guard let transaction = result as? [String: Any], let meta = transaction["meta"] as? [String: Any] else {
+            return nil
+        }
+        return try? scalarValue(from: meta, field: "fee", method: "getTransaction")
+    }
 }

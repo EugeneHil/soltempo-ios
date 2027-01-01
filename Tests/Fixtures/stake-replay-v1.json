@@ -1,7 +1,31 @@
 {
   "scenario": "deactivate-and-withdraw",
-  "description": "Public, non-secret recorded scenario: an active delegation is deactivated and cools down over one epoch. Addresses are base58 of deterministic byte patterns; no real wallets appear here.",
+  "description": "Public fixture for activation, deactivation, premature withdrawal, cooldown and interrupted withdrawal. Addresses are deterministic byte patterns.",
   "events": [
+    {
+      "epoch": 7,
+      "recordedAt": "2026-12-01T08:55:00Z",
+      "positions": [
+        {
+          "address": "3ARMH9zfVCnU2TKiphU4xcEyWdA45fc1sjKEtYMdf3gr",
+          "staker": "1thX6LZfHDZZKUs92febYZhYRcXddmzfzF2NvTkPNE",
+          "withdrawer": "1thX6LZfHDZZKUs92febYZhYRcXddmzfzF2NvTkPNE",
+          "lockup": null,
+          "rentExemptReserveLamports": 2282880,
+          "balanceLamports": 4002282880,
+          "delegation": {
+            "voter": "5KporntzQkHiVMKxnFuUGcwPKhtVdhaFkneEkhnoZi1U",
+            "stakeLamports": 4000000000,
+            "activationEpoch": 7,
+            "deactivationEpoch": null
+          },
+          "observedEpoch": 7,
+          "recordedActivation": "activating",
+          "observedSlot": null
+        }
+      ],
+      "outcome": "activating"
+    },
     {
       "epoch": 7,
       "recordedAt": "2026-12-01T09:00:00Z",
@@ -49,6 +73,30 @@
       ]
     },
     {
+      "epoch": 7,
+      "recordedAt": "2026-12-01T09:06:00Z",
+      "positions": [
+        {
+          "address": "3ARMH9zfVCnU2TKiphU4xcEyWdA45fc1sjKEtYMdf3gr",
+          "staker": "1thX6LZfHDZZKUs92febYZhYRcXddmzfzF2NvTkPNE",
+          "withdrawer": "1thX6LZfHDZZKUs92febYZhYRcXddmzfzF2NvTkPNE",
+          "lockup": null,
+          "rentExemptReserveLamports": 2282880,
+          "balanceLamports": 4002282880,
+          "delegation": {
+            "voter": "5KporntzQkHiVMKxnFuUGcwPKhtVdhaFkneEkhnoZi1U",
+            "stakeLamports": 4000000000,
+            "activationEpoch": 1,
+            "deactivationEpoch": 7
+          },
+          "observedEpoch": 7,
+          "recordedActivation": "deactivating",
+          "observedSlot": null
+        }
+      ],
+      "outcome": "failed"
+    },
+    {
       "epoch": 8,
       "recordedAt": "2026-12-01T09:10:00Z",
       "positions": [
@@ -70,6 +118,36 @@
           "observedSlot": null
         }
       ]
+    },
+    {
+      "epoch": 8,
+      "recordedAt": "2026-12-01T09:11:00Z",
+      "positions": [
+        {
+          "address": "3ARMH9zfVCnU2TKiphU4xcEyWdA45fc1sjKEtYMdf3gr",
+          "staker": "1thX6LZfHDZZKUs92febYZhYRcXddmzfzF2NvTkPNE",
+          "withdrawer": "1thX6LZfHDZZKUs92febYZhYRcXddmzfzF2NvTkPNE",
+          "lockup": null,
+          "rentExemptReserveLamports": 2282880,
+          "balanceLamports": 4002282880,
+          "delegation": {
+            "voter": "5KporntzQkHiVMKxnFuUGcwPKhtVdhaFkneEkhnoZi1U",
+            "stakeLamports": 4000000000,
+            "activationEpoch": 1,
+            "deactivationEpoch": 7
+          },
+          "observedEpoch": 8,
+          "recordedActivation": "inactive",
+          "observedSlot": null
+        }
+      ],
+      "outcome": "interrupted"
+    },
+    {
+      "epoch": 8,
+      "recordedAt": "2026-12-01T09:12:00Z",
+      "positions": [],
+      "outcome": "withdrawn"
     }
   ]
 }
