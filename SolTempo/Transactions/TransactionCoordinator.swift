@@ -240,9 +240,9 @@ actor TransactionCoordinator {
         for record in records {
             do {
                 let state = try await resolve(record)
-                observedStates[record.intent] = state
                 switch state {
                 case .pending, .unresolvedHistory:
+                    observedStates[record.intent] = state
                     continue
                 case .confirmed, .failed, .expiredVerifiedNonInclusion:
                     let actualFee: UInt64?
@@ -255,7 +255,10 @@ actor TransactionCoordinator {
                         intent: record.intent, signature: record.signature, state: state,
                         estimatedFee: record.feeLamports, actualFee: actualFee, completedAt: Date()
                     )
+                    // Keep the journal eligible for polling until completion is durable.
+                    observedStates[record.intent] = .pending
                     try store.complete(record, receipt: receipt)
+                    observedStates[record.intent] = state
                     closed.removeAll { $0.signature == receipt.signature }
                     closed.append(receipt)
                 }

@@ -103,6 +103,9 @@ struct SubmissionReceiptView: View {
             }
             Text("Stake account: " + (receipt.intent.stakeAccount ?? receipt.intent.destination).value)
             Text("Wallet: " + receipt.intent.source.value)
+            if let vote = receipt.intent.voteAccount {
+                Text("Vote account: " + vote.value)
+            }
             Text(Base58.encode(receipt.signature.bytes))
                 .font(DesignTokens.monospacedValueFont)
                 .textSelection(.enabled)

@@ -448,3 +448,31 @@ extension TransactionCoordinatorTests {
         #expect(wallet.requestCount == 1)
     }
 }
+
+extension TransactionCoordinatorTests {
+    @Test("A failed history write keeps polling eligible until the same receipt is saved")
+    func retryHistoryWrite() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = FilePendingTransactionStore(directory: directory)
+        let sender = FakeSender()
+        let wallet = CountingWallet()
+        let coordinator = TransactionCoordinator(sender: sender, wallet: wallet, store: store)
+        let original = try await coordinator.approve(makeQuote(intent: makeIntent()))
+        let history = directory.appendingPathComponent("completed-receipts.json")
+        try FileManager.default.createDirectory(at: history, withIntermediateDirectories: false)
+        sender.setStatus(.confirmed)
+        await coordinator.reconcile()
+        let pending = try await coordinator.pendingReceipts()
+        #expect(pending == [original])
+        #expect(await coordinator.closedReceipts().isEmpty)
+
+        try FileManager.default.removeItem(at: history)
+        await coordinator.reconcile()
+        let completed = await coordinator.closedReceipts()
+        #expect(completed.count == 1)
+        #expect(completed.first?.signature == original.signature)
+        #expect(completed.first?.state == .confirmed)
+        #expect(sender.sendCount == 1)
+        #expect(wallet.requestCount == 1)
+    }
+}
