@@ -200,6 +200,48 @@ struct TransactionCoordinatorTests {
         return (coordinator, wallet, sender, store)
     }
 
+    @Test("A pre-reserve journal blocks duplicate delegation after relaunch")
+    func legacyDelegationJournal() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = FilePendingTransactionStore(directory: directory)
+        let signature = Signature(bytes: Data(repeating: 0x31, count: 64))
+        let legacy = """
+        [{
+          "intent": {
+            "action": "Delegate stake", "amountLamports": 2000000000,
+            "source": "\(sourceAddress)", "destination": "\(destinationAddress)",
+            "voteAccount": "\(destinationAddress)"
+          },
+          "signature": {"bytes": "\(signature.bytes.base64EncodedString())"},
+          "recentBlockhash": "\(defaultBlockhash)", "lastValidBlockHeight": 1000,
+          "cluster": "devnet", "feeLamports": 5000
+        }]
+        """
+        try Data(legacy.utf8).write(to: store.journalURL)
+        let original = try #require(store.records().first)
+        #expect(original.intent.rentReserveLamports == nil)
+        let wallet = CountingWallet()
+        let sender = FakeSender()
+        let coordinator = TransactionCoordinator(sender: sender, wallet: wallet, store: store)
+        let reviewed = TransactionIntent(
+            action: .delegateStake, amountLamports: 2_000_000_000,
+            source: WalletAddress(sourceAddress), destination: WalletAddress(destinationAddress),
+            voteAccount: WalletAddress(destinationAddress), rentReserveLamports: 844_600
+        )
+        await #expect(throws: ApprovalError.blockedByUnresolvedIntent) {
+            try await coordinator.approve(makeQuote(intent: reviewed))
+        }
+        let opened = try await coordinator.receipt(for: reviewed)
+        #expect(opened?.signature == signature)
+        #expect(opened?.intent == original.intent)
+        #expect(opened?.estimatedFee == 5_000)
+        #expect(try store.records() == [original])
+        #expect(wallet.requestCount == 0)
+        #expect(sender.sendCount == 0)
+    }
+
     @Test("An invalidated review stops approval before signing")
     func invalidatedApproval() async throws {
         let (coordinator, wallet, sender, store) = makeStack()
