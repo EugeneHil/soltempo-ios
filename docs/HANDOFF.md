@@ -22,6 +22,11 @@ On 2026-12-31 at 23:55 UTC, confirmed Solana Devnet RPC returned four unsigned f
 
 For the manual delegation walkthrough, recheck `getVoteAccounts` and use vote account `APsEUZJjrb58KCS6z7rJJAmXB76b9bfAigjDzG242xhr` if still current. At slot 539281617 it was current, eligible for the epoch, with 0% commission, 60361335696174 activated lamports and last vote at slot 539281615. Use disposable accounts for the live walkthrough.
 
+On 2027-01-01 at 00:42 UTC, four unsigned simulations on confirmed Solana Devnet (epoch 1248) matched the amounts calculated from the review code. No transactions were submitted. `ApprovalView` formats `quote.intent.amountLamports` as decimal SOL with up to nine fractional digits and displays the fee separately. The values below are expected screen values from code inspection. Verify the rendered text in the app during the live walkthrough.
+
+- Both delegation paths use the current 200-byte reserve of 844600 lamports. Both initialized accounts recorded 2282880 in their metadata. Using the vote account above, the simulated delegation field at byte offset 156 matched balance minus current reserve in each case. At slot 539293395, `1RVNwFhBA63mKb2ryhBn2E7TF4sCKvnF1pdcQH4me5S` had 10000000000 lamports and delegated 9999155400 (**9.9991554 SOL**). At slot 539293396, `12K78evDjTV9NYHRXpgUARoz8KwiRWvgP4bQxJScTqmo` had 2002282880 and delegated 2001438280 (**2.00143828 SOL**).
+- At slot 539293397, two independent simulations on the cooled account `11Bka9jt2sUjnTD38nkqdSuTwmWCkEmW4nqGudhiY2E` started at 105877719 lamports. The full withdrawal instruction used the entire balance (**0.105877719 SOL**) and left zero. The manual withdrawal encoded 12345678 lamports (**0.012345678 SOL**) and left 93532041. The review checks for a drained account only on the full withdrawal path.
+
 Next, record live withdrawal and quote observations, device checks and the remaining acceptance evidence in the release checklist before opening the release PR to `main`.
 
 ## Checkpoint before release review
