@@ -2,7 +2,7 @@
 
 ## Legacy journal compatibility
 
-[PR #20](https://github.com/EugeneHil/soltempo-ios/pull/20) includes a regression test using the original JSON format without a rent reserve. [The failing run](https://github.com/EugeneHil/soltempo-ios/actions/runs/53171966861) on `aa151d1` reproduced a second signature and send. The submission key excludes rent metadata and observed stake for delegation and deactivation. Creation and withdrawal retain their encoded amounts. Journal lookup and concurrent reservations use this key. The original intent, signature, fee and observed state remain attached to the receipt. The review still compares the full quote. Device checks and the comprehension study remain open.
+[PR #20](https://github.com/EugeneHil/soltempo-ios/pull/20) includes a regression test using the original JSON format without a rent reserve. [The failing run](https://github.com/EugeneHil/soltempo-ios/actions/runs/53171966861) on `aa151d1` reproduced a second signature and send. The submission key excludes rent metadata and observed stake for delegation and deactivation. Creation and withdrawal retain their encoded amounts. Journal lookup and concurrent reservations use this key. The original intent, signature, fee and observed state remain attached to the receipt. The review still compares the full quote. The replay now records activation in epoch 6, active stake in epoch 7 and withdrawal in epoch 8. Lockups gate withdrawal while preserving stake authority actions. Reconciliation restores matching terminal receipts from disk after an interruption between archive and journal writes. Device checks and the comprehension study remain open.
 
 ## P2 — Receipt history and offline replay
 

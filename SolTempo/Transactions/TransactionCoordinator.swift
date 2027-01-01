@@ -235,11 +235,23 @@ actor TransactionCoordinator {
     /// completes receipts, definitive failures and verified non-inclusion
     /// close them, and undecided records stay journaled and blocked.
     func reconcile() async {
-        guard !isReconciling, let records = try? store.records() else { return }
+        guard !isReconciling, let records = try? store.records(), !records.isEmpty else { return }
         isReconciling = true
         defer { isReconciling = false }
+        let archived = (try? store.history()) ?? []
         for record in records {
             do {
+                // A crash between the two atomic writes can leave both copies on disk.
+                if let original = archived.first(where: {
+                    $0.signature == record.signature && $0.intent == record.intent
+                        && $0.state != .pending && $0.state != .unresolvedHistory
+                }) {
+                    try store.remove(record)
+                    observedStates[record.intent] = original.state
+                    closed.removeAll { $0.signature == original.signature }
+                    closed.append(original)
+                    continue
+                }
                 let state = try await resolve(record)
                 switch state {
                 case .pending, .unresolvedHistory:

@@ -161,8 +161,8 @@ struct StakePolicyTests {
         #expect(deactivate.unavailableReason == "Only the staker can deactivate this account.")
     }
 
-    @Test("A lockup gates every action until its epoch passes")
-    func lockupsGateEveryActionUntilTheEpochPasses() throws {
+    @Test("An epoch lockup blocks withdrawal and permits stake authority actions")
+    func epochLockupGatesWithdrawal() throws {
         let locked = makePosition(
             lockup: StakeLockup(unixTimestamp: 0, epoch: 9, custodian: StakeFixture.custodian),
             stakeLamports: nil,
@@ -170,8 +170,10 @@ struct StakePolicyTests {
         )
         let lockedActions = StakePolicy.actions(for: [locked], wallet: wallet)
         let delegate = try #require(availability(lockedActions, kind: .delegate, address: stakeAddress))
-        #expect(!delegate.available)
-        #expect(delegate.unavailableReason == "The lockup is in force until epoch 9.")
+        #expect(delegate.available)
+        let delegated = makePosition(lockup: locked.lockup, stakeLamports: 2_000_000_000, observedEpoch: 5)
+        let delegatedActions = StakePolicy.actions(for: [delegated], wallet: wallet)
+        #expect(delegatedActions.first { $0.kind == .deactivate }?.available == true)
         let withdraw = try #require(availability(lockedActions, kind: .withdraw, address: stakeAddress))
         #expect(!withdraw.available)
         #expect(withdraw.unavailableReason == "The lockup is in force until epoch 9.")
@@ -195,6 +197,12 @@ struct StakePolicyTests {
             let position = makePosition(lockup: lockup, observedEpoch: 10, observedUnixTime: time)
             let actions = StakePolicy.actions(for: [position], wallet: wallet)
             #expect(actions.first { $0.kind == .withdraw }?.available == (time == 100))
+            #expect(actions.first { $0.kind == .delegate }?.available == true)
+            let delegated = makePosition(
+                lockup: lockup, stakeLamports: 2_000_000_000, observedEpoch: 10, observedUnixTime: time
+            )
+            let delegatedActions = StakePolicy.actions(for: [delegated], wallet: wallet)
+            #expect(delegatedActions.first { $0.kind == .deactivate }?.available == true)
         }
     }
 

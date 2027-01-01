@@ -42,7 +42,6 @@ enum StakePolicy {
         func unavailable(_ reason: String) -> StakeActionAvailability {
             StakeActionAvailability(kind: .delegate, position: position.address, available: false, unavailableReason: reason)
         }
-        if let reason = position.lockupReason { return unavailable(reason) }
         guard position.staker == wallet else {
             return unavailable("Only the staker can delegate this account.")
         }
@@ -56,7 +55,6 @@ enum StakePolicy {
         func unavailable(_ reason: String) -> StakeActionAvailability {
             StakeActionAvailability(kind: .deactivate, position: position.address, available: false, unavailableReason: reason)
         }
-        if let reason = position.lockupReason { return unavailable(reason) }
         guard position.staker == wallet else {
             return unavailable("Only the staker can deactivate this account.")
         }

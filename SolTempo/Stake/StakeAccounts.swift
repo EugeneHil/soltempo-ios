@@ -52,7 +52,8 @@ struct StakeAccounts {
         let needsClock = accounts.contains { raw in
             raw.data.dropFirst(76).prefix(8).contains { $0 != 0 }
         }
-        let time = needsClock ? try await fetcher.currentUnixTime() : nil
+        // An unavailable clock blocks withdrawal only. Stake authority actions remain usable.
+        let time = needsClock ? (try? await fetcher.currentUnixTime()) : nil
         return try accounts.compactMap { raw in
             try StakeAccountDecoder.decode(
                 address: raw.address,

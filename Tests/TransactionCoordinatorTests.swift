@@ -48,6 +48,7 @@ private final class CountingWallet: WalletSigning, @unchecked Sendable {
 private final class FakeSender: TransactionSending, @unchecked Sendable {
     private struct State {
         var sendCount = 0
+        var statusCount = 0
         var executionFee: UInt64?
         var sendError: Error?
         var status: SignatureStatus = .notFound
@@ -97,8 +98,11 @@ private final class FakeSender: TransactionSending, @unchecked Sendable {
         }
     }
 
+    var statusCount: Int { state.withLock { $0.statusCount } }
+
     func status(of signature: Signature) async throws -> SignatureStatus {
         try state.withLock { slot in
+            slot.statusCount += 1
             if let error = slot.statusError { throw error }
             return slot.status
         }
@@ -521,6 +525,40 @@ struct TransactionCoordinatorTests {
 }
 
 extension TransactionCoordinatorTests {
+    @Test("Relaunch finishes an interrupted archive write without contacting the network")
+    func interruptedArchiveRecovery() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = FilePendingTransactionStore(directory: directory)
+        let intent = try makeIntent()
+        let signature = Signature(bytes: Data(repeating: 0x31, count: 64))
+        let pending = PendingTransactionRecord(
+            intent: intent, signature: signature, recentBlockhash: defaultBlockhash,
+            lastValidBlockHeight: defaultLastValidBlockHeight, cluster: "devnet", feeLamports: 5_000
+        )
+        let completed = Receipt(
+            intent: intent, signature: signature, state: .confirmed, estimatedFee: 5_000,
+            actualFee: 5_100, completedAt: Date(timeIntervalSince1970: 1_800_000_000)
+        )
+        try store.save(pending)
+        let history = directory.appendingPathComponent("completed-receipts.json")
+        try JSONEncoder().encode([completed]).write(to: history, options: .atomic)
+        let wallet = CountingWallet()
+        let sender = FakeSender()
+        sender.makeStatusThrow(SendTransportError())
+        let restored = TransactionCoordinator(sender: sender, wallet: wallet, store: store)
+        await restored.reconcile()
+        await restored.reconcile()
+        let receipts = await restored.closedReceipts()
+        #expect(receipts == [completed])
+        #expect(try store.records().isEmpty)
+        #expect(try store.history() == [completed])
+        #expect(sender.statusCount == 0)
+        #expect(sender.sendCount == 0)
+        #expect(wallet.requestCount == 0)
+    }
+
     @Test("The coordinator restores the actual charge and original signature after relaunch")
     func restoredHistory() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
