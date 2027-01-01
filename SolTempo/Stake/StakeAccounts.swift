@@ -27,6 +27,7 @@ protocol StakeAccountFetching: Sendable {
     func stakeAccounts(for authority: WalletAddress) async throws -> [RawStakeAccount]
     /// The network's current rent-exempt reserve for a native stake account.
     func currentStakeRentExemptReserve() async throws -> UInt64
+    func currentMinimumDelegation() async throws -> UInt64
     /// Returns the reason the chain could not confirm a full withdrawal, or nil on success.
     func fullWithdrawalFailure(for intent: TransactionIntent) async throws -> String?
 }
@@ -85,17 +86,30 @@ struct StakeAccounts {
         return actions
     }
 
+    func createIntent(
+        payer: WalletAddress,
+        fundingSOL: String
+    ) async throws -> (intent: TransactionIntent, transientSigner: SigningKey) {
+        let reserve = try await fetcher.currentStakeRentExemptReserve()
+        return try StakeInstructions.makeCreateIntent(payer: payer, fundingSOL: fundingSOL, rentReserve: reserve)
+    }
+
     func intent(
         for action: StakeActionKind,
         position: StakePosition,
         voter: WalletAddress?
     ) async throws -> TransactionIntent {
-        let currentRent = action == .delegate ? try await fetcher.currentStakeRentExemptReserve() : nil
+        guard action == .delegate else {
+            return try StakeInstructions.makeIntent(for: action, position: position)
+        }
+        let reserve = try await fetcher.currentStakeRentExemptReserve()
+        let minimum = try await fetcher.currentMinimumDelegation()
         return try StakeInstructions.makeIntent(
             for: action,
             position: position,
             voter: voter,
-            currentRentExemptReserve: currentRent
+            currentRentExemptReserve: reserve,
+            minimumDelegation: minimum
         )
     }
 

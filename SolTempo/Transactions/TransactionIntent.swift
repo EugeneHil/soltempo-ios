@@ -30,6 +30,8 @@ struct TransactionIntent: Sendable, Equatable, Hashable, Codable {
     let stakeAccount: WalletAddress?
     /// The vote account receiving the delegation.
     let voteAccount: WalletAddress?
+    /// Network reserve observed when preparing a creation or delegation.
+    let rentReserveLamports: UInt64?
 
     /// Builds the intent from an exact lamport amount.
     init(
@@ -38,7 +40,8 @@ struct TransactionIntent: Sendable, Equatable, Hashable, Codable {
         source: WalletAddress,
         destination: WalletAddress,
         stakeAccount: WalletAddress? = nil,
-        voteAccount: WalletAddress? = nil
+        voteAccount: WalletAddress? = nil,
+        rentReserveLamports: UInt64? = nil
     ) {
         self.action = action
         self.amountLamports = amountLamports
@@ -46,6 +49,7 @@ struct TransactionIntent: Sendable, Equatable, Hashable, Codable {
         self.destination = destination
         self.stakeAccount = stakeAccount
         self.voteAccount = voteAccount
+        self.rentReserveLamports = rentReserveLamports
     }
 
     /// Builds the intent, parsing the decimal SOL amount exactly.

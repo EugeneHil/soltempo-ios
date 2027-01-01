@@ -16,6 +16,27 @@ struct DevnetStakeFetchingTests {
         MockURLProtocol.reset()
     }
 
+    @Test("Minimum delegation reads the confirmed value and rejects invalid amounts")
+    func minimumDelegation() async throws {
+        let rpc = try makeMockedRPC()
+        MockURLProtocol.setHandler { _, body in
+            let data = try #require(body)
+            let payload = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            #expect(payload["method"] as? String == "getStakeMinimumDelegation")
+            let params = try #require(payload["params"] as? [[String: String]])
+            #expect(params.first?["commitment"] == "confirmed")
+            return (200, Data(#"{"jsonrpc":"2.0","result":{"value":123456789},"id":1}"#.utf8))
+        }
+        let minimum = try await rpc.currentMinimumDelegation()
+        #expect(minimum == 123_456_789)
+        MockURLProtocol.setHandler { _, _ in
+            (200, Data(#"{"jsonrpc":"2.0","result":{"value":-1},"id":1}"#.utf8))
+        }
+        await #expect(throws: DevnetRPCError.self) {
+            try await rpc.currentMinimumDelegation()
+        }
+    }
+
     @Test("currentEpoch reads the epoch from getEpochInfo")
     func currentEpochReadsEpochInfo() async throws {
         let rpc = try makeMockedRPC()

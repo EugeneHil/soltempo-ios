@@ -286,10 +286,12 @@ struct DevnetRPC: DevnetRPCSending {
             }
             candidate = dict[field]
         }
-        guard let number = candidate as? NSNumber else {
+        guard let number = candidate as? NSNumber,
+              CFGetTypeID(number) != CFBooleanGetTypeID(),
+              let value = UInt64(number.stringValue) else {
             throw DevnetRPCError.malformedResponse("\(method) has no numeric \(field ?? "result")")
         }
-        return number.uint64Value
+        return value
     }
 }
 

@@ -4,6 +4,12 @@
 
 [PR #20](https://github.com/EugeneHil/soltempo-ios/pull/20) on `fix/ST-8-demo-readiness` contains the P0 changes. See the [priority plan](superpowers/plans/2027-01-01-demo-readiness.md) for CI evidence. The first run failed because the replacement quote reused an expired height. The corrected fixture and added tests passed on `f640c73` with 129 Swift tests and 88.94% coverage. The remaining P0 step is the owner-run Devnet walkthrough in [the release checklist](e2e-checklist.md). Record the original signature and check the Explorer link after relaunch.
 
+## Network parameters
+
+The [latest P0 simulator run](https://github.com/EugeneHil/soltempo-ios/actions/runs/53127263076) on `3218ffc` passed 129 Swift tests with 88.94% weighted coverage. On 2027-01-01, confirmed Devnet returned 844,600 lamports for the 200-byte reserve and 1,000,000,000 lamports for minimum delegation at slot 539446532. A disposable in-memory wallet could not obtain test SOL because the RPC faucet returned HTTP 410. No transaction was submitted. Unsigned simulations at slots 539446903–539446904 drained the cooled account below, rejected the active account with InsufficientFunds and rejected both locked accounts with custom error 1.
+
+P1 now reads rent and minimum delegation during intent preparation. The creation signer stays local to the same review revision as the network response. Check the simulator run before marking the first P1 item complete. Next, address multi-epoch activation and lockup reporting.
+
 ## Release review checkpoint
 
 Review of `develop` at `43b033f` against `main` at `fae3602` found release blockers. The corrective branch is `fix/ST-8-release-review`. It includes the legacy transaction envelopes for simulation and submission, the writable fee payer and wallet funding check, corrected stake account bytes and withdrawer filter, conservative post-expiry reconciliation, journal corruption handling, restored pending receipts, validator vote input, and the unrounded coverage threshold.

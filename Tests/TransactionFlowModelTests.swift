@@ -188,6 +188,20 @@ struct TransactionFlowModelTests {
         return (model, wallet, sender, store, rpc)
     }
 
+    @Test("A creation binds its transient signer to the reviewed account")
+    func creationBindsSigner() async throws {
+        let (model, wallet, sender, store, _) = makeModel()
+        let staged = try StakeInstructions.makeCreateIntent(
+            payer: WalletAddress(sourceAddress), fundingSOL: "2", rentReserve: 844_600
+        )
+        await model.reviewPrepared { (staged.intent, staged.transientSigner) }
+        let quote = try #require(model.draftQuote)
+        await model.approve(quote)
+        #expect(wallet.requestCount == 1)
+        #expect(sender.sendCount == 1)
+        #expect(try store.records().first?.intent.destination == staged.transientSigner.address)
+    }
+
     @Test("Expiry during review requires a fresh quote before signing")
     func expiryBeforeApproval() async throws {
         let (model, wallet, sender, store, _) = makeModel()

@@ -39,6 +39,8 @@ private final class FakeFetcher: StakeAccountFetching, @unchecked Sendable {
         }
     }
 
+    func currentMinimumDelegation() async throws -> UInt64 { 1_000_000_000 }
+
     func currentStakeRentExemptReserve() async throws -> UInt64 { 844_600 }
 
     func fullWithdrawalFailure(for intent: TransactionIntent) async throws -> String? { nil }

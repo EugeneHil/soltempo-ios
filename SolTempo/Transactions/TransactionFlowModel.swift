@@ -83,10 +83,19 @@ final class TransactionFlowModel {
         signer: SigningKey? = nil,
         _ prepare: @MainActor () async throws -> TransactionIntent
     ) async {
+        await reviewPrepared(requiresFullWithdrawal: requiresFullWithdrawal) {
+            (try await prepare(), signer)
+        }
+    }
+
+    func reviewPrepared(
+        requiresFullWithdrawal: Bool = false,
+        _ prepare: @MainActor () async throws -> (TransactionIntent, SigningKey?)
+    ) async {
         invalidateReview()
         let revision = reviewRevision
         do {
-            let intent = try await prepare()
+            let (intent, signer) = try await prepare()
             guard revision == reviewRevision else { return }
             let owner = try await quoter.activeAddress()
             guard revision == reviewRevision else { return }

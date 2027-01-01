@@ -36,6 +36,7 @@ private final class FakeStakeFetching: StakeAccountFetching, @unchecked Sendable
         var failure: Error?
         var withdrawalFailure: String?
         var currentRent: UInt64 = 2_282_880
+        var minimum: UInt64 = 1_000_000_000
     }
 
     enum SimulatedError: Error { case fetchFailed }
@@ -66,8 +67,22 @@ private final class FakeStakeFetching: StakeAccountFetching, @unchecked Sendable
         state.withLock { $0.currentRent = value }
     }
 
+    func setMinimum(_ value: UInt64) {
+        state.withLock { $0.minimum = value }
+    }
+
+    func currentMinimumDelegation() async throws -> UInt64 {
+        try state.withLock { slot in
+            if let failure = slot.failure { throw failure }
+            return slot.minimum
+        }
+    }
+
     func currentStakeRentExemptReserve() async throws -> UInt64 {
-        state.withLock { $0.currentRent }
+        try state.withLock { slot in
+            if let failure = slot.failure { throw failure }
+            return slot.currentRent
+        }
     }
 
     func currentEpoch() async throws -> UInt64 {
@@ -205,21 +220,28 @@ struct StakeViewModelTests {
     }
 
     @Test("Create intents validate funding and stage the transient signer")
-    func createIntentsStageTheTransientSigner() throws {
+    func createIntentsStageTheTransientSigner() async throws {
         let fetching = FakeStakeFetching()
         let model = StakeViewModel(accounts: StakeAccounts(fetcher: fetching), walletAddress: wallet)
 
-        #expect(throws: StakeIntentError.insufficientRentReserve(needed: 2_282_880, offered: 1_000_000)) {
-            try model.createIntent(fundingSOL: "0.001")
+        await #expect(throws: StakeIntentError.insufficientRentReserve(needed: 2_282_880, offered: 1_000_000)) {
+            try await model.createIntent(fundingSOL: "0.001")
         }
 
-        let intent = try model.createIntent(fundingSOL: "2")
+        fetching.setCurrentRent(844_600)
+        let staged = try await model.createIntent(fundingSOL: "0.001")
+        #expect(staged.intent.rentReserveLamports == 844_600)
+        #expect(staged.intent.amountLamports == 1_000_000)
+        let funded = try await model.createIntent(fundingSOL: "2")
+        let intent = funded.intent
         #expect(intent.action == .createStake)
         #expect(intent.amountLamports == 2_000_000_000)
         #expect(intent.source == wallet)
-        let staged = try #require(model.consumeCreateSigner())
-        #expect(staged.address == intent.destination)
-        #expect(model.consumeCreateSigner() == nil)
+        #expect(staged.transientSigner.address == staged.intent.destination)
+        fetching.setFailure(FakeStakeFetching.SimulatedError.fetchFailed)
+        await #expect(throws: FakeStakeFetching.SimulatedError.fetchFailed) {
+            try await model.createIntent(fundingSOL: "2")
+        }
     }
 
     @Test("Delegation subtracts the current network rent, even when the account records an older reserve")
@@ -234,6 +256,11 @@ struct StakeViewModelTests {
         let intent = try await model.intent(for: .delegate, position: position, voter: voteAccount)
 
         #expect(intent.amountLamports == 3_000_000_000)
+        #expect(intent.rentReserveLamports == 844_600)
+        fetching.setMinimum(3_000_000_001)
+        await #expect(throws: StakeIntentError.belowMinimumDelegation(minimum: 3_000_000_001, offered: 3_000_000_000)) {
+            try await model.intent(for: .delegate, position: position, voter: voteAccount)
+        }
     }
 }
 

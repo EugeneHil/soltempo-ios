@@ -22,6 +22,13 @@ struct ApprovalView: View {
             row("Operation", quote.intent.action.rawValue)
             let amountIsObserved = quote.intent.action == .delegateStake || quote.intent.action == .deactivateStake
             row(amountIsObserved ? "Observed stake amount" : "Amount", "\(Self.decimalSOL(fromLamports: quote.intent.amountLamports)) SOL")
+            if let reserve = quote.intent.rentReserveLamports {
+                row("Rent-exempt reserve", "\(Self.decimalSOL(fromLamports: reserve)) SOL")
+                if quote.intent.action == .createStake, quote.intent.amountLamports >= reserve {
+                    let principal = quote.intent.amountLamports - reserve
+                    row("Balance above reserve", "\(Self.decimalSOL(fromLamports: principal)) SOL")
+                }
+            }
             row("Message fee", "\(Self.decimalSOL(fromLamports: quote.feeLamports)) SOL")
             row("Available balance", "\(Self.decimalSOL(fromLamports: quote.balanceLamports)) SOL")
             row("Wallet", quote.intent.source.value)

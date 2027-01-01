@@ -63,10 +63,6 @@ enum StakeIntentError: Error, Equatable {
 enum StakeInstructions {
     /// The serialized stake state occupies exactly this many bytes on chain.
     static let stakeAccountSpace: UInt64 = 200
-    /// The canonical rent-exempt reserve recorded in stake account metadata.
-    static let rentExemptReserveLamports: UInt64 = 2_282_880
-    /// The native minimum delegation enforced by the stake program.
-    static let minimumDelegationLamports: UInt64 = 1_000_000_000
 
     /// Raw 32-byte form of the public stake program address.
     private static let stakeProgramBytes: [UInt8] = [
@@ -188,26 +184,29 @@ enum StakeInstructions {
         for action: StakeActionKind,
         position: StakePosition,
         voter: WalletAddress? = nil,
-        currentRentExemptReserve: UInt64? = nil
+        currentRentExemptReserve: UInt64? = nil,
+        minimumDelegation: UInt64? = nil
     ) throws -> TransactionIntent {
         switch action {
         case .delegate:
             guard let voter else { throw StakeIntentError.missingVoteAccount }
-            let reserve = currentRentExemptReserve
-                ?? max(position.rentExemptReserveLamports, rentExemptReserveLamports)
+            guard let reserve = currentRentExemptReserve, let minimumDelegation else {
+                throw QuoteError.incompleteIntent("Refresh the network rent and minimum delegation before reviewing.")
+            }
             guard position.balanceLamports >= reserve else {
                 throw StakeIntentError.insufficientRentReserve(needed: reserve, offered: position.balanceLamports)
             }
             let stakeable = position.balanceLamports - reserve
-            guard stakeable >= minimumDelegationLamports else {
-                throw StakeIntentError.belowMinimumDelegation(minimum: minimumDelegationLamports, offered: stakeable)
+            guard stakeable >= minimumDelegation else {
+                throw StakeIntentError.belowMinimumDelegation(minimum: minimumDelegation, offered: stakeable)
             }
             return TransactionIntent(
                 action: .delegateStake,
                 amountLamports: stakeable,
                 source: position.staker,
                 destination: position.address,
-                voteAccount: voter
+                voteAccount: voter,
+                rentReserveLamports: reserve
             )
         case .deactivate:
             guard let delegation = position.delegation else {
@@ -237,11 +236,12 @@ enum StakeInstructions {
     static func makeCreateIntent(
         payer: WalletAddress,
         fundingSOL: String,
+        rentReserve: UInt64,
         entropy: any EntropySource = SystemEntropySource()
     ) throws -> (intent: TransactionIntent, transientSigner: SigningKey) {
         let funding = try lamports(fromSOL: fundingSOL)
-        guard funding >= rentExemptReserveLamports else {
-            throw StakeIntentError.insufficientRentReserve(needed: rentExemptReserveLamports, offered: funding)
+        guard funding >= rentReserve else {
+            throw StakeIntentError.insufficientRentReserve(needed: rentReserve, offered: funding)
         }
         let seed = try entropy.randomBytes(count: 32)
         let signer = try SigningKey(rawRepresentation: seed)
@@ -249,7 +249,8 @@ enum StakeInstructions {
             action: .createStake,
             amountLamports: funding,
             source: payer,
-            destination: signer.address
+            destination: signer.address,
+            rentReserveLamports: rentReserve
         )
         return (intent, signer)
     }

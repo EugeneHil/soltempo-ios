@@ -162,14 +162,10 @@ struct StakeView: View {
 
     private func reviewCreate() async {
         inputError = nil
-        flow.invalidateReview()
-        do {
-            let intent = try model.createIntent(fundingSOL: fundingText.trimmingCharacters(in: .whitespaces))
-            await flow.review(intent, signer: model.consumeCreateSigner())
-        } catch let error as StakeIntentError {
-            inputError = error.message
-        } catch {
-            inputError = "Could not compose the creation: \(error)"
+        let funding = fundingText.trimmingCharacters(in: .whitespaces)
+        await flow.reviewPrepared {
+            let staged = try await model.createIntent(fundingSOL: funding)
+            return (staged.intent, staged.transientSigner)
         }
     }
 

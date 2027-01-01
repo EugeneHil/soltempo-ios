@@ -24,6 +24,12 @@ extension DevnetRPC: StakeAccountFetching {
         return try scalarValue(from: result, field: nil, method: method)
     }
 
+    func currentMinimumDelegation() async throws -> UInt64 {
+        let method = "getStakeMinimumDelegation"
+        let result = try await callRPC(method: method, params: [["commitment": "confirmed"]])
+        return try scalarValue(from: result, field: "value", method: method)
+    }
+
     func stakeAccounts(for authority: WalletAddress) async throws -> [RawStakeAccount] {
         async let staker = stakeAccounts(for: authority, matchingOffset: StakeAccountDecoder.stakerOffset)
         async let withdrawer = stakeAccounts(for: authority, matchingOffset: StakeAccountDecoder.withdrawerOffset)
