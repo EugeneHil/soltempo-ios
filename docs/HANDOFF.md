@@ -27,7 +27,13 @@ On 2027-01-01 at 00:42 UTC, four unsigned simulations on confirmed Solana Devnet
 - Both delegation paths use the current 200-byte reserve of 844600 lamports. Both initialized accounts recorded 2282880 in their metadata. Using the vote account above, the simulated delegation field at byte offset 156 matched balance minus current reserve in each case. At slot 539293395, `1RVNwFhBA63mKb2ryhBn2E7TF4sCKvnF1pdcQH4me5S` had 10000000000 lamports and delegated 9999155400 (**9.9991554 SOL**). At slot 539293396, `12K78evDjTV9NYHRXpgUARoz8KwiRWvgP4bQxJScTqmo` had 2002282880 and delegated 2001438280 (**2.00143828 SOL**).
 - At slot 539293397, two independent simulations on the cooled account `11Bka9jt2sUjnTD38nkqdSuTwmWCkEmW4nqGudhiY2E` started at 105877719 lamports. The full withdrawal instruction used the entire balance (**0.105877719 SOL**) and left zero. The manual withdrawal encoded 12345678 lamports (**0.012345678 SOL**) and left 93532041. The review checks for a drained account only on the full withdrawal path.
 
-Next, record live withdrawal and quote observations, device checks and the remaining acceptance evidence in the release checklist before opening the release PR to `main`.
+### Release readiness — 2027-01-01
+
+The PR workflows had no runs directly on `ebedb14`. Its Git tree matches PR #18 head `ca364de` (`d0e654e2ba6563e72f4c74887d801141d3ec495a`). [iOS Simulator](https://github.com/EugeneHil/soltempo-ios/actions/runs/53064014905) passed XCTest, the 80% coverage gate and synthetic checks. [Recovery compatibility](https://github.com/EugeneHil/soltempo-ios/actions/runs/53064014945) passed. On Windows, `node scripts/verify-recovery-vector.mjs` and `git diff --check origin/main...HEAD` passed.
+
+Confirmed Devnet RPC at slot 539435917 (epoch 1248) listed the vote account above as current and eligible. The 200-byte reserve was 844600 lamports. At slot 539435969 the withdrawal simulation account above still held 105877719 lamports with zero lockup and deactivation epoch 1011. Its authorities belong to the simulation fixture. Recheck the vote account and reserve before the walkthrough.
+
+Next, the maintainer prepares a disposable wallet on iPhone and funds it on Devnet for two stakes and fees. Prepare the demo stake first with the wallet as both authorities. Verify zero effective stake, expired lockup and a successful full withdrawal simulation. Keep that stake for the demo. Create a separate stake during the lifecycle walkthrough. Record dated device observations, quotes, receipts and epoch waits in the release PR. Complete interviews and independent Astra review before promotion to main. No wallet or stake was created in this check.
 
 ## Checkpoint before release review
 
