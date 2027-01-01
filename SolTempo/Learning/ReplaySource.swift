@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import WalletCore
 
 /// One replay step: the recorded chain view and its recorded timeline
 /// reading. Snapshots are pure data — playback never touches the network.
