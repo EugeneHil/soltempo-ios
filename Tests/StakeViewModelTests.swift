@@ -284,7 +284,7 @@ private final class MemoryJournal: PendingTransactionStore, @unchecked Sendable 
 
     func save(_ record: PendingTransactionRecord) throws {
         journal.withLock {
-            $0.removeAll { $0.intent == record.intent }
+            $0.removeAll { $0.intent.submissionKey == record.intent.submissionKey }
             $0.append(record)
         }
     }
@@ -295,9 +295,5 @@ private final class MemoryJournal: PendingTransactionStore, @unchecked Sendable 
 
     func remove(_ record: PendingTransactionRecord) throws {
         journal.withLock { $0.removeAll { $0 == record } }
-    }
-
-    func record(for intent: TransactionIntent) throws -> PendingTransactionRecord? {
-        journal.withLock { $0.first { $0.intent == intent } }
     }
 }

@@ -139,7 +139,7 @@ private final class InMemoryPendingTransactionStore: PendingTransactionStore, @u
         try state.withLock { slot in
             guard !slot.failWrites else { throw FlowJournalTestError.simulatedWriteFailure }
             slot.saveCount += 1
-            slot.records.removeAll { $0.intent == record.intent }
+            slot.records.removeAll { $0.intent.submissionKey == record.intent.submissionKey }
             slot.records.append(record)
         }
     }
@@ -151,12 +151,6 @@ private final class InMemoryPendingTransactionStore: PendingTransactionStore, @u
     func remove(_ record: PendingTransactionRecord) throws {
         state.withLock { slot in
             slot.records.removeAll { $0 == record }
-        }
-    }
-
-    func record(for intent: TransactionIntent) throws -> PendingTransactionRecord? {
-        state.withLock { slot in
-            slot.records.first { $0.intent == intent }
         }
     }
 }

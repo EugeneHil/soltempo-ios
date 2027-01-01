@@ -71,6 +71,19 @@ struct TransactionIntent: Sendable, Equatable, Hashable, Codable {
         )
     }
 
+    /// The journal and in-flight reservations identify the operation without
+    /// the observed rent. Older journals predate that review metadata.
+    var submissionKey: TransactionIntent {
+        TransactionIntent(
+            action: action,
+            amountLamports: amountLamports,
+            source: source,
+            destination: destination,
+            stakeAccount: stakeAccount,
+            voteAccount: voteAccount
+        )
+    }
+
     /// The stake account the intent addresses: the explicit stake account for
     /// withdrawals, otherwise the destination (the new or addressed account).
     var stakeAccountAddress: WalletAddress? {

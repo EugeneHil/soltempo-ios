@@ -142,14 +142,15 @@ actor TransactionCoordinator {
         isCurrent: @Sendable () async -> Bool = { true }
     ) async throws -> Receipt {
         let intent = quote.intent
-        if inFlight.contains(intent) {
+        let key = intent.submissionKey
+        if inFlight.contains(key) {
             throw ApprovalError.blockedByUnresolvedIntent
         }
         if try store.record(for: intent) != nil {
             throw ApprovalError.blockedByUnresolvedIntent
         }
-        inFlight.insert(intent)
-        defer { inFlight.remove(intent) }
+        inFlight.insert(key)
+        defer { inFlight.remove(key) }
 
         let height = try await sender.currentBlockHeight()
         guard !quote.isExpired(atHeight: height) else {
@@ -223,9 +224,9 @@ actor TransactionCoordinator {
             return nil
         }
         return Receipt(
-            intent: intent,
+            intent: record.intent,
             signature: record.signature,
-            state: observedStates[intent] ?? .pending,
+            state: observedStates[record.intent] ?? .pending,
             estimatedFee: record.feeLamports
         )
     }

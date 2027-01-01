@@ -139,7 +139,7 @@ private final class InMemoryPendingTransactionStore: PendingTransactionStore, @u
         try state.withLock { slot in
             guard !slot.failWrites else { throw JournalTestError.simulatedWriteFailure }
             slot.saveCount += 1
-            slot.records.removeAll { $0.intent == record.intent }
+            slot.records.removeAll { $0.intent.submissionKey == record.intent.submissionKey }
             slot.records.append(record)
         }
     }
@@ -151,12 +151,6 @@ private final class InMemoryPendingTransactionStore: PendingTransactionStore, @u
     func remove(_ record: PendingTransactionRecord) throws {
         state.withLock { slot in
             slot.records.removeAll { $0 == record }
-        }
-    }
-
-    func record(for intent: TransactionIntent) throws -> PendingTransactionRecord? {
-        state.withLock { slot in
-            slot.records.first { $0.intent == intent }
         }
     }
 }
@@ -222,6 +216,12 @@ struct TransactionCoordinatorTests {
         try Data(legacy.utf8).write(to: store.journalURL)
         let original = try #require(store.records().first)
         #expect(original.intent.rentReserveLamports == nil)
+        let otherVote = TransactionIntent(
+            action: .delegateStake, amountLamports: original.intent.amountLamports,
+            source: original.intent.source, destination: original.intent.destination,
+            voteAccount: StakeFixture.voter, rentReserveLamports: 844_600
+        )
+        #expect(try store.record(for: otherVote) == nil)
         let wallet = CountingWallet()
         let sender = FakeSender()
         let coordinator = TransactionCoordinator(sender: sender, wallet: wallet, store: store)
@@ -238,6 +238,12 @@ struct TransactionCoordinatorTests {
         #expect(opened?.intent == original.intent)
         #expect(opened?.estimatedFee == 5_000)
         #expect(try store.records() == [original])
+        sender.setHeight(defaultLastValidBlockHeight + 1)
+        sender.setCoverage(.unavailable)
+        await coordinator.reconcile()
+        let unresolved = try await coordinator.receipt(for: reviewed)
+        #expect(unresolved?.state == .unresolvedHistory)
+        #expect(unresolved?.signature == signature)
         #expect(wallet.requestCount == 0)
         #expect(sender.sendCount == 0)
     }
@@ -254,14 +260,21 @@ struct TransactionCoordinatorTests {
         #expect(sender.sendCount == 0)
     }
 
-    @Test("A double tap reserves one intent and signs exactly once")
+    @Test("Concurrent approvals with different reserve metadata sign exactly once")
     func doubleTapSignsExactlyOnce() async throws {
         let (coordinator, wallet, sender, store) = makeStack()
         let intent = try makeIntent()
         let quote = makeQuote(intent: intent)
 
+        let updated = TransactionIntent(
+            action: intent.action, amountLamports: intent.amountLamports,
+            source: intent.source, destination: intent.destination,
+            voteAccount: intent.voteAccount, rentReserveLamports: 844_600
+        )
+        let updatedQuote = makeQuote(intent: updated)
+        #expect(quote != updatedQuote)
         let firstTask = Task<Receipt, Error> { try await coordinator.approve(quote) }
-        let secondTask = Task<Receipt, Error> { try await coordinator.approve(quote) }
+        let secondTask = Task<Receipt, Error> { try await coordinator.approve(updatedQuote) }
         let outcomes = [await firstTask.result, await secondTask.result]
 
         let receipts = outcomes.compactMap { try? $0.get() }

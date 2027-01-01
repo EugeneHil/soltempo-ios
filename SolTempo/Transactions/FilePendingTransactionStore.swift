@@ -26,7 +26,8 @@ struct FilePendingTransactionStore: PendingTransactionStore {
 
     func save(_ record: PendingTransactionRecord) throws {
         var records = try readRecords()
-        records.removeAll { $0.intent == record.intent }
+        let key = record.intent.submissionKey
+        records.removeAll { $0.intent.submissionKey == key }
         records.append(record)
         try write(records)
     }
@@ -39,10 +40,6 @@ struct FilePendingTransactionStore: PendingTransactionStore {
         var records = try readRecords()
         records.removeAll { $0 == record }
         try write(records)
-    }
-
-    func record(for intent: TransactionIntent) throws -> PendingTransactionRecord? {
-        try readRecords().first { $0.intent == intent }
     }
 
     // MARK: Persistence

@@ -1,5 +1,9 @@
 # SolTempo handoff
 
+## Legacy journal compatibility
+
+[PR #20](https://github.com/EugeneHil/soltempo-ios/pull/20) includes a regression test using the original JSON format without a rent reserve. [The failing run](https://github.com/EugeneHil/soltempo-ios/actions/runs/53171966861) on `aa151d1` reproduced a second signature and send. The submission key now excludes rent metadata for journal lookup and concurrent reservations. The original intent, signature, fee and observed state remain attached to the receipt. The review still compares the full quote. Device checks and the comprehension study remain open.
+
 ## P2 — Receipt history and offline replay
 
 [PR #20](https://github.com/EugeneHil/soltempo-ios/pull/20) includes the P2 changes on `a93d2bd`. [Simulator CI](https://github.com/EugeneHil/soltempo-ios/actions/runs/53160998994) passed 144 tests with 89.79% weighted coverage. [Recovery compatibility](https://github.com/EugeneHil/soltempo-ios/actions/runs/53160998971) passed. On Windows, `git diff --check` and `node scripts/verify-recovery-vector.mjs` passed.
