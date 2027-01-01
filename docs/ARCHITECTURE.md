@@ -24,7 +24,7 @@ wallets or App Store distribution in v1.
     exact fee, simulation over real message bytes), `StakeMessageAssembler`
     (the compact Solana message layout the wallet signs), the
     `TransactionCoordinator` actor (reserve → sign → journal atomically →
-    send; whole-journal `reconcile()` at launch and foreground),
+    send; bounded polling after submission and on foreground),
     `FilePendingTransactionStore`, and the `TransactionFlowModel` +
     `QuoteView`/`ApprovalView` review UI.
   - `Stake/` — native wire types and the stake account decoder, `StakePolicy`
@@ -44,14 +44,13 @@ wallets or App Store distribution in v1.
 
 ## Data flow
 
-Review: intent → quoter (genesis pin → balance → blockhash → message
-assembly → fee → simulation → height) → quote binding the exact message
-bytes → approval → local signature → atomic journal write → send →
-reconcile every journaled record at launch and foreground.
+Creation and delegation read the current rent reserve. Delegation also checks the network minimum and shows the current validator's commission, last vote slot and published name when available. Review binds the exact message, simulation and fee. Approval checks block height, wallet and review revision before signing, then journals the signature before submission. The active scene polls pending signatures for up to 30 attempts with a two-second interval. Manual refresh restarts polling.
 
-Learning: a journaled record plus the follow-up stake observation produce a
-`SolReceipt`; the same receipt shape serves the live flow and the recorded
-replay, labeled by shared tokens.
+A delegation's epoch fields mark requests. The live screen treats effective stake as unknown when the account bytes cannot establish it. Full withdrawal requires a successful simulation draining the account. Time lockups use the block time of a confirmed slot. Replay fixtures carry their recorded activation state explicitly.
+
+Backup confirmation requires three randomly selected word positions. Wallet balance distinguishes zero from an unavailable RPC response.
+
+The live screen shows submission receipts with Devnet Explorer links. The learning model derives `SolReceipt` from a journaled record and a follow-up stake observation. Recorded playback uses fixture data.
 
 ## Setup
 

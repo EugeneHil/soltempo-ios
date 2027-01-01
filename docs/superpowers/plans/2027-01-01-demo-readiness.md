@@ -1,6 +1,6 @@
 # SolTempo demo readiness
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 Use disposable Devnet accounts. For each change, reproduce the regression, run the native suite with warnings as errors and verify the 80% coverage gate. Record live evidence separately in the release checklist.
 
@@ -12,15 +12,18 @@ Use disposable Devnet accounts. For each change, reproduce the regression, run t
 - [x] Give each review one owner and bind its signer to the draft. Test tab changes, edits during approval, repeated taps and wallet changes. Show the withdrawal stake account, recipient, amount, fee and simulation on review.
 - [x] Poll pending signatures after submission and on foreground with bounded retries, cancellation and manual retry. Test ambiguous sends, relaunch, history gaps and duplicate approvals. Preserve the original signature until the outcome is known.
 - [x] Connect live receipts to Explorer on Devnet. Show the operation, addresses, status, observation and next action. Verify the original link after interruption and relaunch.
-- [ ] Refresh positions after confirmation and on demand. Revalidate the selected account before review. Test stale responses and failed refreshes.
+- [x] Refresh positions after confirmation and on demand. Revalidate the selected account before review. Test stale responses and failed refreshes.
 - [ ] Walk through recovery, deactivation, interruption, reconciliation and withdrawal on Devnet.
 
 ## P1 — Accuracy and onboarding
 
-- [ ] Use network rent for creation and delegation and query minimum delegation. Show reserve and principal separately. Test changing values and RPC failures.
-- [ ] Derive stake status from chain observations. Test multi-epoch transitions, time and epoch lockups and both authorities. Keep full withdrawal simulation authoritative and explain uncertainty.
-- [ ] Verify selected backup words before installation. Test wrong answers, cancellation and locked storage. Show spendable balance and distinguish zero from an RPC error.
-- [ ] Show validator name, vote account, commission and observation slot. Verify Dynamic Type and VoiceOver on device.
+[macOS CI](https://github.com/EugeneHil/soltempo-ios/actions/runs/53128701085) passed 131 Swift tests with 89.07% weighted coverage on `5d6716f`. [The follow-up](https://github.com/EugeneHil/soltempo-ios/actions/runs/53129381966) passed 138 Swift tests with 89.21% coverage (1604 of 1798 lines) on `25d80d0`. [Recovery compatibility](https://github.com/EugeneHil/soltempo-ios/actions/runs/53129381970) passed.
+
+- [x] Use network rent for creation and delegation and query minimum delegation. Show reserve and principal separately. Test changing values and RPC failures.
+- [x] Derive stake status from chain observations. Test multi-epoch transitions, time and epoch lockups and both authorities. Keep full withdrawal simulation authoritative and explain uncertainty.
+- [x] Verify selected backup words before installation. Test wrong answers, cancellation and locked storage. Show spendable balance and distinguish zero from an RPC error.
+- [x] Show validator name, vote account, commission and last vote slot.
+- [ ] Verify Dynamic Type and VoiceOver on device.
 
 ## P2 — History and learning
 

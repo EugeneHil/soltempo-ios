@@ -8,7 +8,9 @@
 
 The [latest P0 simulator run](https://github.com/EugeneHil/soltempo-ios/actions/runs/53127263076) on `3218ffc` passed 129 Swift tests with 88.94% weighted coverage. On 2027-01-01, confirmed Devnet returned 844,600 lamports for the 200-byte reserve and 1,000,000,000 lamports for minimum delegation at slot 539446532. A disposable in-memory wallet could not obtain test SOL because the RPC faucet returned HTTP 410. No transaction was submitted. Unsigned simulations at slots 539446903–539446904 drained the cooled account below, rejected the active account with InsufficientFunds and rejected both locked accounts with custom error 1.
 
-P1 now reads rent and minimum delegation during intent preparation. The creation signer stays local to the same review revision as the network response. Check the simulator run before marking the first P1 item complete. Next, address multi-epoch activation and lockup reporting.
+P1 reads rent and minimum delegation during intent preparation. The creation signer stays local to the same review revision as the network response. [CI](https://github.com/EugeneHil/soltempo-ios/actions/runs/53128701085) on `5d6716f` passed 131 Swift tests with 89.07% coverage. [The follow-up](https://github.com/EugeneHil/soltempo-ios/actions/runs/53129381966) on `25d80d0` passed 138 Swift tests with 89.21% coverage. It adds conservative live activation labels, confirmed block time for lockups, a three-word backup check, balance states and validator details. The live validator lookup matched the published name blueshift, commission 100% and last vote slot 539448767. A validator without a published name still displays its identity and vote account.
+
+The remaining device checks are the live Devnet walkthrough and VoiceOver and Dynamic Type. The RPC faucet is unavailable. Use an owner-prepared, funded disposable wallet for the live walkthrough. The next implementation item is P2 receipt history with per-wallet isolation and estimated versus actual fees.
 
 ## Release review checkpoint
 
