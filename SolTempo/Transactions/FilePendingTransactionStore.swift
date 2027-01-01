@@ -1,4 +1,5 @@
 import Foundation
+import WalletCore
 
 /// Durable JSON journal for pending submissions, stored in Application Support
 /// with atomic (write-temp-then-rename) saves. Records survive relaunches, so
@@ -58,4 +59,16 @@ struct FilePendingTransactionStore: PendingTransactionStore {
         let data = try JSONEncoder().encode(records)
         try data.write(to: journalURL, options: .atomic)
     }
+}
+
+extension FilePendingTransactionStore {
+    func complete(_ record: PendingTransactionRecord, receipt: Receipt) throws {
+        try remove(record)
+    }
+
+    func history() throws -> [Receipt] { [] }
+}
+
+extension Array where Element == Receipt {
+    func forWallet(_ wallet: WalletAddress) -> [Receipt] { self }
 }

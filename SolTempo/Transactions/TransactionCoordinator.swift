@@ -61,6 +61,9 @@ struct Receipt: Sendable, Equatable {
     let signature: Signature
     let state: SubmissionState
 
+    var estimatedFee: UInt64? = nil
+    var actualFee: UInt64? = nil
+
     var explorerURL: URL? {
         URL(string: "\(DesignTokens.devnetExplorerTransactionURL)\(Base58.encode(signature.bytes))?cluster=devnet")
     }

@@ -352,3 +352,7 @@ struct DevnetRPC: DevnetRPCSending {
 /// The Devnet client doubles as the submission transport: signing happens on
 /// the device, and the coordinator journals before this sender ever runs.
 extension DevnetRPC: TransactionSending {}
+
+extension DevnetRPC {
+    func executionFee(for signature: Signature) async throws -> UInt64? { nil }
+}

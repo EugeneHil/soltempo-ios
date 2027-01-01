@@ -105,3 +105,9 @@ final class ReplayModel {
         receipts = []
     }
 }
+
+extension ReplayModel {
+    static func scenario(url: URL) throws -> ReplayModel {
+        ReplayModel(makeSource: { ReplaySource(script: ReplayScript(scenario: "", events: [])) }, recordedRecords: [])
+    }
+}

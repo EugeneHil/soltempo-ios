@@ -323,3 +323,23 @@ struct SolReceiptTests {
         #expect(DesignTokens.devnetExplorerTransactionURL == "https://explorer.solana.com/tx/")
     }
 }
+
+extension ReplayPlaybackTests {
+    @Test("The app scenario reproduces every outcome and restarts offline")
+    func appScenario() throws {
+        let model = try ReplayModel.scenario(url: #require(Bundle(for: ReplayBundleAnchor.self)
+            .url(forResource: "stake-replay-v1", withExtension: "json")))
+        model.begin()
+        model.advance()
+        #expect(model.receipts.first?.status == .pending)
+        model.advance()
+        #expect(model.receipts.first?.nextAction == .waitUntilEpoch(8))
+        model.advance()
+        #expect(model.receipts.first?.nextAction == .withdrawAvailable)
+        #expect(model.receipts.first?.source == .replay)
+        #expect(model.receipts.first?.explorerURL == nil)
+        model.begin()
+        model.advance()
+        #expect(model.receipts.first?.status == .pending)
+    }
+}

@@ -112,3 +112,21 @@ struct FilePendingTransactionStoreTests {
         #expect(try store.records() == [first, second])
     }
 }
+
+extension FilePendingTransactionStoreTests {
+    @Test("Completed receipts survive relaunch and follow the selected wallet")
+    func completedHistory() throws {
+        let (store, directory) = try makeStore()
+        let record = try makeRecord()
+        try store.save(record)
+        let receipt = Receipt(intent: record.intent, signature: record.signature, state: .confirmed,
+                              estimatedFee: 5_000, actualFee: 5_100)
+        try store.complete(record, receipt: receipt)
+        let reopened = FilePendingTransactionStore(directory: directory)
+        #expect(try reopened.records().isEmpty)
+        let history = try reopened.history()
+        #expect(history.forWallet(record.intent.source) == [receipt])
+        #expect(history.forWallet(record.intent.destination).isEmpty)
+        #expect(history.forWallet(record.intent.source).first?.actualFee == 5_100)
+    }
+}

@@ -152,3 +152,19 @@ struct DevnetRPCTests {
         }
     }
 }
+
+extension DevnetRPCTests {
+    @Test("Execution metadata supplies the actual fee only when available")
+    func executionFee() async throws {
+        let rpc = try makeMockedRPC()
+        MockURLProtocol.setHandler { _, body in
+            let data = try #require(body)
+            let request = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            #expect(request["method"] as? String == "getTransaction")
+            return (200, jsonRPCResponse(#"{"meta":{"fee":5100}}"#))
+        }
+        #expect(try await rpc.executionFee(for: testSignature) == 5_100)
+        MockURLProtocol.setHandler { _, _ in (200, jsonRPCResponse(#"{"meta":null}"#)) }
+        #expect(try await rpc.executionFee(for: testSignature) == nil)
+    }
+}
